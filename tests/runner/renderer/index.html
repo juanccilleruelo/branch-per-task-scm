@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BPT Test Runner</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="header">
+        <div class="title-group">
+          <div class="product-mark" aria-hidden="true">BPT</div>
+          <div>
+            <h1>BPT Test Runner</h1>
+            <p class="subtitle">Unit tests · Vitest</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <span id="run-state" class="state state--idle">Idle</span>
+          <button id="run-button" class="run-button" type="button">
+            <span>Run tests</span>
+            <kbd>F5</kbd>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        <section class="summary" aria-label="Test summary">
+          <div class="summary-card">
+            <span class="summary-label">Passed</span>
+            <strong id="summary-passed">—</strong>
+          </div>
+          <div class="summary-card">
+            <span class="summary-label">Failed</span>
+            <strong id="summary-failed">—</strong>
+          </div>
+          <div class="summary-card">
+            <span class="summary-label">Skipped</span>
+            <strong id="summary-skipped">—</strong>
+          </div>
+          <div class="summary-card">
+            <span class="summary-label">Total</span>
+            <strong id="summary-total">—</strong>
+          </div>
+          <div class="summary-card">
+            <span class="summary-label">Duration</span>
+            <strong id="summary-duration">—</strong>
+          </div>
+        </section>
+
+        <section id="error-panel" class="error-panel" hidden>
+          <h2>Test runner error</h2>
+          <p id="error-message"></p>
+        </section>
+
+        <section class="results-section">
+          <div class="results-toolbar">
+            <h2>Test results</h2>
+            <span id="last-run" class="last-run"></span>
+          </div>
+          <div id="results" class="results">
+            <div class="empty-state">
+              <p>
+                Press <kbd>F5</kbd> or use <strong>Run tests</strong> to execute
+                the unit suite.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <details id="engine-output" class="engine-output" hidden>
+          <summary>Vitest output</summary>
+          <pre id="engine-stdout"></pre>
+          <pre id="engine-stderr"></pre>
+        </details>
+      </main>
+    </div>
+
+    <script src="./renderer.js"></script>
+  </body>
+</html>

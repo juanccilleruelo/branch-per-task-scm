@@ -1,0 +1,8 @@
+{
+  "name": "bpt-test-runner",
+  "productName": "BPT Test Runner",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standalone graphical runner for Branch per Task SCM unit tests",
+  "main": "main.cjs"
+}

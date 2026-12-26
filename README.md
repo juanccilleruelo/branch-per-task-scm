@@ -84,9 +84,37 @@ npm test
 
 Hot module replacement is disabled temporarily in development because Electron 45 removed a Node module that Forge's webpack dev client injects into sandboxed preload scripts. Reload the window (Ctrl+R) to pick up renderer changes.
 
+### Unit-test runner
+
+Unit tests have their own standalone Electron application. It does not depend on Visual Studio Code or on an external test runner.
+
+```powershell
+npm run test:runner
+```
+
+The runner opens its own window. Press `F5` inside the window, or use **Run tests**, to execute the unit suite. Results appear as a pass/fail tree with durations and failure details. It is a separate desktop application, not a Visual Studio Code view.
+
+For command-line checks and automation:
+
+```powershell
+npm run test:runner:cli
+```
+
+The CLI runs the same Vitest suite, prints each test, and exits with code `0` when all tests pass or a non-zero code when any test fails. The packaged executable supports the same mode with `--cli`.
+
+To build the standalone test-runner executable for the current platform:
+
+```powershell
+npm run test:runner:package
+```
+
+The executable is written under `out/test-runner/`. On Windows it is `BPT-TestRunner.exe`. The regular `npm test` command remains available for CI and runs Vitest directly.
+
 ### Visual Studio Code
 
 Open the project folder in Visual Studio Code. Select **Electron: Launch** and press `F5` to compile and launch the development shell with the main-process debugger attached. To launch without debugging, select **Electron: Run** and press `Ctrl+F5`. `Shift+F5` stops the running application, `F9` toggles breakpoints, and `F10`/`F11` step through the code. `Ctrl+Shift+B` runs the default build task and packages the application.
+
+In Visual Studio Code, `F5` always runs the configuration currently selected in the Run and Debug view. Use **Electron: Launch** or **Electron: Run** for the main application. The unit-test runner is launched from its own window or executable, not from the VS Code Run and Debug list.
 
 The debug and run configurations are in [.vscode/launch.json](.vscode/launch.json); the build, test, typecheck and lint tasks are in [.vscode/tasks.json](.vscode/tasks.json).
 

@@ -33,7 +33,10 @@
     "lint:fix": "oxlint --fix && oxfmt --write src tests scripts forge.config.mts webpack.main.config.ts webpack.renderer.config.ts webpack.rules.ts webpack.plugins.ts vitest.config.mts package.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:runner": "node scripts/start-test-runner.mjs",
+    "test:runner:cli": "node tests/runner/cli.cjs",
+    "test:runner:package": "node scripts/package-test-runner.mjs"
   },
   "engines": {
     "node": ">=24"
@@ -53,6 +56,7 @@
     "@electron-forge/plugin-fuses": "^8.1.2",
     "@electron-forge/plugin-webpack": "^8.1.2",
     "@electron/fuses": "^2.1.3",
+    "@electron/packager": "^20.3.1",
     "@types/electron-squirrel-startup": "^1.0.2",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
