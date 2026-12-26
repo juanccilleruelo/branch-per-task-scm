@@ -25,13 +25,15 @@ This is precisely where the value of the application lies: **transforming versio
 
 ## Implementation plan
 
+The execution plan for the MVP is in [doc/MVP-Plan.md](doc/MVP-Plan.md).
+
 ### Block 1 — Issue management
 
 The first block is managing issues from within our application: each GitHub issue becomes a task in the project under development. Issues can be created from the application itself, and in this project we call them **Tasks**.
 
-- **Type:** every issue is clearly identified as `task`, `bug`, or `feature`. The type is mandatory in our application, even though GitHub does not require it.
-- **Effort and Priority:** both fields are mandatory, so the workflow aligns with Agile development practices.
-- **State:** the issue state is controlled by our application and includes new states beyond those offered by GitHub.
+- **Type:** every issue is clearly identified as a GitHub issue type (`Task`, `Bug`, or `Feature` by default). The type is mandatory in our application, even though GitHub does not require it.
+- **Effort and Priority:** both GitHub issue fields are mandatory, so the workflow aligns with Agile development practices.
+- **State:** the issue status is controlled by our application through GitHub issue statuses.
 
 ### Block 2 — Task branches
 
