@@ -69,3 +69,31 @@ To keep maintenance simple and intuitive, the application keeps one canonical bl
 A Task can only be closed when its required blocks are present: description, integration tests, and implementation. Unit tests are recommended but not enforced.
 
 **Deferred limitation:** GitHub's web interface does not understand these types, nor can it show which kind of content is being added or changed. That distinction depends on the application. This limitation is accepted for now.
+
+## Development
+
+The desktop application is built with Electron Forge, TypeScript and React. Node.js 24 or later and npm are required.
+
+```powershell
+npm install
+npm start
+npm test
+```
+
+`npm start` launches the development shell. On Windows it starts Electron with the Chromium sandbox disabled because the development runtime was crashing before the application started on the development machine. Packaged builds keep the normal Electron sandbox and fuse configuration.
+
+Hot module replacement is disabled temporarily in development because Electron 45 removed a Node module that Forge's webpack dev client injects into sandboxed preload scripts. Reload the window (Ctrl+R) to pick up renderer changes.
+
+### Visual Studio Code
+
+Open the project folder in Visual Studio Code. Select **Electron: Launch** and press `F5` to compile and launch the development shell with the main-process debugger attached. To launch without debugging, select **Electron: Run** and press `Ctrl+F5`. `Shift+F5` stops the running application, `F9` toggles breakpoints, and `F10`/`F11` step through the code. `Ctrl+Shift+B` runs the default build task and packages the application.
+
+The debug and run configurations are in [.vscode/launch.json](.vscode/launch.json); the build, test, typecheck and lint tasks are in [.vscode/tasks.json](.vscode/tasks.json).
+
+Other checks:
+
+```powershell
+npm run typecheck
+npm run lint
+npm run package
+```

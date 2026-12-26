@@ -1,0 +1,36 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Electron: Launch",
+      "type": "node",
+      "request": "attach",
+      "port": 9229,
+      "preLaunchTask": "Electron: Start for debugging",
+      "postDebugTask": "Electron: Stop",
+      "continueOnAttach": true,
+      "restart": false,
+      "sourceMaps": true,
+      "outFiles": [
+        "${workspaceFolder}/.webpack/main/**/*.cjs"
+      ],
+      "skipFiles": [
+        "<node_internals>/**"
+      ],
+      "killBehavior": "forceful"
+    },
+    {
+      "name": "Electron: Run",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/start.mjs",
+      "args": [
+        "--run"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "autoAttachChildProcesses": false,
+      "postDebugTask": "Electron: Stop"
+    }
+  ]
+}

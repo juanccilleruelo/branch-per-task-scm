@@ -1,0 +1,72 @@
+{
+  "name": "branch-per-task-scm",
+  "productName": "Branch per Task SCM",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Task-oriented software configuration management for Git.",
+  "keywords": [
+    "branch-per-task",
+    "software-configuration-management",
+    "release-management",
+    "git"
+  ],
+  "license": "GPL-3.0-only",
+  "author": {
+    "name": "Juan C.Cilleruelo",
+    "email": "10785381+juanccilleruelo@users.noreply.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/juanccilleruelo/branch-per-task-scm.git"
+  },
+  "homepage": "https://github.com/juanccilleruelo/branch-per-task-scm#readme",
+  "bugs": {
+    "url": "https://github.com/juanccilleruelo/branch-per-task-scm/issues"
+  },
+  "main": ".webpack/main/index.cjs",
+  "scripts": {
+    "start": "node scripts/start.mjs",
+    "package": "electron-forge package",
+    "make": "electron-forge make",
+    "release": "electron-forge release",
+    "lint": "oxlint && oxfmt --check src tests scripts forge.config.mts webpack.main.config.ts webpack.renderer.config.ts webpack.rules.ts webpack.plugins.ts vitest.config.mts package.json",
+    "lint:fix": "oxlint --fix && oxfmt --write src tests scripts forge.config.mts webpack.main.config.ts webpack.renderer.config.ts webpack.rules.ts webpack.plugins.ts vitest.config.mts package.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "electron-squirrel-startup": "^1.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@electron-forge/cli": "^8.1.2",
+    "@electron-forge/maker-deb": "^8.1.2",
+    "@electron-forge/maker-rpm": "^8.1.2",
+    "@electron-forge/maker-squirrel": "^8.1.2",
+    "@electron-forge/maker-zip": "^8.1.2",
+    "@electron-forge/plugin-auto-unpack-natives": "^8.1.2",
+    "@electron-forge/plugin-fuses": "^8.1.2",
+    "@electron-forge/plugin-webpack": "^8.1.2",
+    "@electron/fuses": "^2.1.3",
+    "@types/electron-squirrel-startup": "^1.0.2",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vercel/webpack-asset-relocator-loader": "^1.7.3",
+    "css-loader": "^6.11.0",
+    "electron": "45.8.2",
+    "fork-ts-checker-webpack-plugin": "^7.3.0",
+    "node-loader": "^2.1.0",
+    "oxfmt": "^0.71.0",
+    "oxlint": "^1.99.0",
+    "style-loader": "^3.3.4",
+    "ts-loader": "^9.6.2",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
