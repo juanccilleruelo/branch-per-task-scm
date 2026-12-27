@@ -1,7 +1,15 @@
-import { app, BrowserWindow } from 'electron';
+import path from 'node:path';
+
+import { app, BrowserWindow, safeStorage } from 'electron';
 import started from 'electron-squirrel-startup';
 
 import { APP_NAME } from '../shared/appInfo';
+import { GitHubAuthService } from './auth/githubAuthService';
+import { registerAuthIpc } from './auth/registerAuthIpc';
+import { EncryptedFileSessionStore } from './auth/sessionStore';
+import { GITHUB_OAUTH_CLIENT_ID, GITHUB_OAUTH_SCOPES } from './github/config';
+import { GitHubDeviceFlowClient } from './github/deviceFlowClient';
+import { OctokitProfileClient } from './github/profileClient';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -42,6 +50,26 @@ const createWindow = (): void => {
 };
 
 void app.whenReady().then(() => {
+  const sessionStore = new EncryptedFileSessionStore(
+    path.join(app.getPath('userData'), 'github-session.bin'),
+    {
+      isAvailable: () => safeStorage.isEncryptionAvailable(),
+      encryptString: (value) => safeStorage.encryptString(value),
+      decryptString: (value) => safeStorage.decryptString(value),
+    },
+  );
+  const authService = new GitHubAuthService({
+    scopes: GITHUB_OAUTH_SCOPES,
+    requiredScopes: GITHUB_OAUTH_SCOPES,
+    oauthClient: new GitHubDeviceFlowClient({
+      clientId: GITHUB_OAUTH_CLIENT_ID,
+    }),
+    profileClient: new OctokitProfileClient(),
+    sessionStore,
+  });
+
+  authService.restoreSession();
+  registerAuthIpc(authService);
   app.setAppUserModelId('com.juanccilleruelo.branch-per-task-scm');
   createWindow();
 

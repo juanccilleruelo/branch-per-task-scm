@@ -188,6 +188,138 @@ body {
   line-height: 1.6;
 }
 
+.auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.auth-actions + .facts {
+  margin-top: 24px;
+}
+
+.button {
+  min-height: 34px;
+  padding: 7px 14px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.button-primary {
+  color: #ffffff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.button-primary:hover:not(:disabled) {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+
+.button-secondary {
+  color: var(--text);
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+.button-secondary:hover:not(:disabled) {
+  background: var(--canvas);
+}
+
+.device-code {
+  display: inline-block;
+  margin: 4px 0 2px;
+  padding: 12px 18px;
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  user-select: all;
+  background: var(--canvas);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.device-note {
+  margin: 14px 0 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.auth-error {
+  color: #cf222e;
+}
+
+.auth-user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--canvas);
+}
+
+.avatar {
+  display: grid;
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  color: var(--accent-strong);
+  font-size: 13px;
+  font-weight: 700;
+  background: #ddf4ff;
+  border: 1px solid #b6e3ff;
+  border-radius: 999px;
+}
+
+.auth-user-details {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.auth-user-details strong,
+.auth-user-details span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auth-user-details span {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.connected-badge {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  color: #1a7f37;
+  font-size: 11px;
+  font-weight: 600;
+  background: #dafbe1;
+  border: 1px solid #b7e9c8;
+  border-radius: 999px;
+}
+
 .facts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

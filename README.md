@@ -84,6 +84,10 @@ npm test
 
 Hot module replacement is disabled temporarily in development because Electron 45 removed a Node module that Forge's webpack dev client injects into sandboxed preload scripts. Reload the window (Ctrl+R) to pick up renderer changes.
 
+### GitHub sign-in
+
+The application signs in with GitHub OAuth Device Flow. Start the application, select **Sign in with GitHub**, and enter the code shown in the window at `https://github.com/login/device`. The requested `repo` scope covers public and private repositories. The application stores the OAuth access and refresh tokens with Electron `safeStorage` in the application's user-data directory; no OAuth client secret is embedded or required. The public OAuth App client ID is configured in [src/main/github/config.ts](src/main/github/config.ts).
+
 ### Unit-test runner
 
 Unit tests have their own standalone Electron application. It does not depend on Visual Studio Code or on an external test runner.

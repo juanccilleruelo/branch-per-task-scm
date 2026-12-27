@@ -23,7 +23,7 @@ The application does not modify repository content in this MVP. It has no branch
 ### In scope
 
 - GitHub OAuth device-flow authentication and sign-out on all target platforms.
-- Selection of one active repository.
+- Selection of one active repository, public or private.
 - Listing issues as Tasks, with search and basic filters.
 - Creating a Task as a GitHub issue with mandatory Type, Effort and Priority values.
 - Editing the Task title and Description (the issue body).
@@ -73,11 +73,11 @@ The MVP is done when:
 | UI framework | Our own React components and SCSS/CSS, using Primer design tokens and Octicons as libraries | Close to the GitHub Desktop visual language while keeping the implementation and identity our own. |
 | IDE | Visual Studio Code | Already installed and well suited to TypeScript and Electron. |
 | Build and packaging | Electron Forge with webpack, npm and TypeScript | The tooling family used by GitHub Desktop; produces packages for each target OS. |
-| GitHub API | `@octokit/rest`, with `@octokit/auth-oauth-device` for the device flow | Official JavaScript SDK, typed and paginated access to GitHub issues and comments. |
-| Authentication | GitHub OAuth Device Flow; token protected with Electron `safeStorage` | Accepted flow; no client secret embedded; OS-backed token protection. |
+| GitHub API | `@octokit/rest` for GitHub REST access; GitHub's OAuth endpoints directly for Device Flow and token refresh | Official SDK for issues and comments; direct OAuth requests preserve expiring-access-token refresh data without embedding a client secret. |
+| Authentication | GitHub OAuth Device Flow with the `repo` scope for public and private repositories; access and refresh tokens protected with Electron `safeStorage` | Accepted flow; no client secret embedded; OS-backed token protection and refresh-token renewal. |
 | Local storage | SQLite cache through Node's built-in `node:sqlite`; small JSON settings file | Minimum local data; no native database dependency; cache is disposable. |
 | Markdown | `marked` for parsing and DOMPurify for sanitizing | The same general approach as GitHub Desktop; comments remain Markdown and are rendered safely. |
-| Tests | Vitest for unit tests and Playwright for Electron end-to-end tests | Fast unit tests plus real window-level coverage on each platform. |
+| Tests | Vitest for unit tests inside a standalone Electron test-runner application with its own results window, F5 run action, packaged executable and headless CLI mode; Playwright for Electron end-to-end tests | Unit tests must be usable without VS Code or an external test runner; CLI mode supports automated progress checks, and end-to-end tests still exercise the real desktop application. |
 | Rendering boundary | Electron main process, preload bridge and React renderer with `contextIsolation` enabled and Node integration disabled | Keeps secrets, GitHub access and SQLite out of the renderer. |
 
 ### Visual and technology reference
@@ -96,13 +96,14 @@ src/
   shared/     Types, marker parser, ordering, validation, schemas
 tests/
   unit/       Vitest
+  runner/     standalone Electron test-runner application
   e2e/        Playwright against the Electron app
 ```
 
 Key boundaries:
 
 - `IGitHubGateway` isolates issues, issue types, issue fields, issue statuses and comments.
-- `IAuthService` owns the device-flow login, token protection and sign-out.
+- `IAuthService` owns the device-flow login, token protection, refresh-token renewal and sign-out.
 - `ITaskCache` and `ISyncService` own SQLite access and synchronization.
 - `IGitHubCommentParser` turns comment bodies into `kind`, canonical flag and marker metadata.
 - `IAiHandoffService` builds the brief and validates imported structured results.
@@ -121,8 +122,8 @@ Key boundaries:
 | Effort and Priority | GitHub issue fields | Cache |
 | Task status | GitHub issue statuses | Cache |
 | Comments and their markers | GitHub | Cache and parsed index |
-| OAuth token | Operating-system protected storage via Electron `safeStorage` | Not stored in SQLite |
-| Application preferences | Local settings file | Local only: window state, last repository, theme |
+| OAuth access and refresh tokens | Operating-system protected storage via Electron `safeStorage` | Not stored in SQLite |
+| Application preferences | Local settings file | Local only: window state, last repository, theme preference |
 
 The MVP stores Task metadata in GitHub from the start. GitHub is the system of record; SQLite never is.
 
@@ -146,8 +147,8 @@ If the project needs workflow states beyond GitHub's fixed status catalog, they 
 
 Only the following data lives on the computer:
 
-- the OAuth token, protected by the operating system;
-- a small settings file (last active repository, window state and theme);
+- the OAuth access and refresh tokens, protected by the operating system;
+- a small settings file (last active repository, window state and theme preference);
 - a disposable SQLite cache of GitHub issue, field, status and comment data.
 
 There is no local-only Task metadata, no local workflow state, no local draft and no offline write queue. Deleting the SQLite cache must lose nothing that cannot be fetched again from GitHub.
@@ -238,7 +239,7 @@ The README rule remains: a Task cannot be closed until Description, Implementati
 
 ## 7. User interface
 
-The application follows the GitHub Desktop visual language: a compact top toolbar, a left sidebar with the repository context and Task list, a main content pane, Octicons, neutral surfaces, a blue accent and a consistent light/dark theme. It uses its own name, icon and branding.
+The application follows the GitHub Desktop visual language: a compact top toolbar, a left sidebar with the repository context and Task list, a main content pane, Octicons, neutral surfaces, a blue accent and support for light and dark themes. It uses its own name, icon and branding.
 
 ### 7.1 Wireframe
 
@@ -280,6 +281,7 @@ The application follows the GitHub Desktop visual language: a compact top toolba
 - **New Task dialog:** Title, Type, Effort, Priority, GitHub status and Description. The selectors are populated from the repository's GitHub definitions. The Description becomes the GitHub issue body. Other typed blocks are added from the Task screen.
 - **Required-block feedback:** explains which blocks are missing when a status change is blocked.
 - **Connection states:** signed out, connected, offline/read-only, token expired and sync-conflict are explicit states, not silent failures.
+- **Appearance:** both light and dark themes are supported. A theme preference in Settings offers **System**, **Light** and **Dark**. **System** follows the operating system's current appearance and updates when it changes. The selected preference is stored locally.
 
 ### 7.3 Interaction rules
 
@@ -335,7 +337,8 @@ The order is risk-first: authentication, GitHub's native issue features and the 
 | Phase | Main work | Exit criterion |
 |---|---|---|
 | 0 — Skeleton | Create the Electron Forge + TypeScript + React solution; set strict TypeScript, linting, test projects and packaging configuration; replace the .NET-focused ignore rules with Node/Electron rules. | The empty Electron shell starts on the development machine and `npm test` runs. |
-| 1 — Authentication and GitHub probe | Register the OAuth App for device flow; implement login, `safeStorage` token protection and sign-out; probe the account's native issue types, issue fields and issue statuses; build a minimal window that lists current issues/comments. | A real GitHub account signs in and current comments are visible; the native metadata capabilities are confirmed. |
+| 0.5 — Unit-test runner | Build a standalone Electron test-runner application with its own results window, packaged executable and headless CLI mode. F5 inside the runner executes the unit-test suite and displays pass/fail results. It must not require VS Code or an external test UI. | The packaged runner opens without VS Code; F5 runs the unit tests and shows their results on screen; CLI mode reports results and returns the correct exit status. |
+| 1 — Authentication and GitHub probe | Use the registered OAuth App for device flow; implement login, `safeStorage` token protection, refresh-token renewal and sign-out; probe the account's native issue types, issue fields and issue statuses; build a minimal window that lists current issues/comments. | A real GitHub account signs in and current comments are visible; the native metadata capabilities are confirmed. |
 | 2 — Local cache | Add `node:sqlite`, versioned schema migrations, cache entities and the initial synchronization service. | Cached issues/comments survive a restart; clearing the cache is safe; no secret is present in the database. |
 | 3 — Main Task UI and typed comments | Build the GitHub Desktop-like shell, Task list, Task screen, block order, Markdown editor/preview, plain comments and canonical block editing. | All block types can be managed through the UI; GitHub round-trips and ordering tests pass. |
 | 4 — Native metadata and status | New Task dialog, issue creation, mandatory Type/Effort/Priority from GitHub, native status transitions, guards and imported-issue handling. | A Task can be created and closed only under the agreed GitHub-native rules. |
@@ -386,6 +389,7 @@ Playwright drives the Electron application on each target platform. It covers si
 9. Disconnect the network and confirm cached content is readable while writes are disabled.
 10. Close and reopen the application; confirm cache and metadata persist.
 11. Run the smoke flow on Windows, macOS and Linux.
+12. Switch between the **System**, **Light** and **Dark** theme preferences; confirm that **System** follows an operating-system appearance change and that the chosen preference persists after a restart.
 
 ### User testing and model validation
 
@@ -411,17 +415,16 @@ Results are recorded in a short report and translated into a prioritized backlog
 | Platform | Windows, macOS and Linux from the start. |
 | Stack | Electron, TypeScript and React, with GitHub Desktop as the technology and visual reference. |
 | UI implementation | Our own React components and styles, inspired by GitHub Desktop; no copied GitHub Desktop source or assets. |
-| GitHub login | OAuth Device Flow with an OS-protected token. |
+| GitHub login | OAuth Device Flow with OS-protected access and refresh tokens; scope `repo` for public and private repositories; no client secret embedded. |
 | Task metadata | GitHub-native issue types, issue fields and issue statuses; no local source of truth. |
 | Issue statuses | GitHub's fixed catalog; custom native statuses are not available. |
-| Local data | Only the token, minimal settings and a disposable SQLite cache; any change must be documented in this plan. |
+| Local data | Only the OAuth access and refresh tokens, minimal settings and a disposable SQLite cache; any change must be documented in this plan. |
 | AI | Handoff for the MVP; direct communication and local repository work are the planned evolution. |
 
 ### Details still to settle
 
 - Which issue types, issue field definitions and issue statuses the application mandates, and the closing rules attached to each status. This is the detail session requested for point 5.
 - Whether GitHub's fixed issue status catalog covers the workflow; if not, which GitHub-native field would represent extra states and how the deviation is documented.
-- Registration of the GitHub OAuth App, its client ID and the requested scope.
 - Packaging formats and code signing/notarization requirements per operating system.
 - Whether the GitHub issue status preview must be enabled on the account before implementation.
 
@@ -431,11 +434,12 @@ Results are recorded in a short report and translated into a prioritized backlog
 - **Account-level definitions:** issue types and issue fields can be customized, while issue statuses are a fixed catalog; read definitions from GitHub and never hard-code a snapshot.
 - **Electron footprint:** installers and memory use are larger than a native toolkit; accept this as the cost of the requested cross-platform, GitHub Desktop-like experience.
 - **Cross-platform packaging:** test each operating system in CI; verify `node:sqlite`, `safeStorage` and native window behavior on macOS and Linux.
-- **OAuth setup friction:** timebox OAuth App registration in Phase 1; keep protected token storage behind `IAuthService`.
+- **OAuth token expiry:** refresh access tokens and rotate refresh tokens against the real OAuth App in Phase 1; keep protected token storage behind `IAuthService`.
 - **Scope creep into repository operations:** the MVP GitHub gateway contains no repository-content methods; the local-repository/AI evolution is a separate future block.
 - **Silent overwrites:** always re-fetch before editing and present conflicts.
 - **Malformed or duplicate markers:** never overwrite ambiguous content.
 - **GitHub rate limits and network failures:** show actionable errors, cache reads and do not queue offline writes in the MVP.
+- **Broad OAuth scope:** supporting private repositories requires the `repo` scope, which grants broader access than the MVP's issue and comment operations. Keep the token OS-protected and never expose it to the renderer.
 - **Unsafe rendered content:** sanitize Markdown output with DOMPurify and block navigation in the renderer.
 - **AI output quality:** treat every imported block as a suggestion requiring human acceptance.
 - **Trademarks and attribution:** the UI is inspired by GitHub Desktop but implemented with our own code and assets. Use open-source libraries under their licenses; do not use GitHub logos, the Octocat or the GitHub Desktop identity. Any later reuse of GitHub Desktop code requires a documented decision and license review.
