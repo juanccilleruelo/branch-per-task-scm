@@ -33,6 +33,7 @@ function createActions() {
     signOut: vi.fn(),
     chooseRepository: vi.fn(),
     openMetadataProbe: vi.fn(),
+    clearLocalCache: vi.fn(),
   };
 }
 
@@ -99,5 +100,16 @@ describe('application menu template', () => {
 
     expect(template[0]?.role).toBe('appMenu');
     expect(template.some((item) => item.role === 'fileMenu')).toBe(true);
+  });
+
+  it('exposes cache clearing from the GitHub menu', () => {
+    const actions = createActions();
+    const items = getGitHubItems(
+      buildApplicationMenuTemplate('win32', SIGNED_OUT, null, actions),
+    );
+    const clearCache = getMenuItem(items, 'Clear local cache…');
+
+    (clearCache.click as (() => void) | undefined)?.();
+    expect(actions.clearLocalCache).toHaveBeenCalled();
   });
 });

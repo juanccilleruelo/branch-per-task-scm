@@ -6,6 +6,7 @@ export interface ActiveRepositoryReference {
 }
 
 export interface AppShellBridge {
+  openExternal(url: string): Promise<void>;
   setActiveRepository(
     repository: ActiveRepositoryReference | null,
   ): Promise<void>;

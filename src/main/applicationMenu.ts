@@ -10,6 +10,7 @@ import {
 
 export interface RegisterApplicationMenuOptions {
   authService: GitHubAuthService;
+  clearCache: () => void;
   getMainWindow: () => BrowserWindow | null;
   openMetadataWindow: (repository: ActiveRepositoryReference) => void;
 }
@@ -67,6 +68,7 @@ export function registerApplicationMenu(
         options.openMetadataWindow(activeRepository);
       }
     },
+    clearLocalCache: options.clearCache,
   };
 
   const updateMenu = () => {

@@ -3,11 +3,19 @@ import type { ReactNode } from 'react';
 interface FlashMessageProps {
   action?: ReactNode;
   children: ReactNode;
+  tone?: 'error' | 'warning';
 }
 
-export function FlashMessage({ action, children }: FlashMessageProps) {
+export function FlashMessage({
+  action,
+  children,
+  tone = 'error',
+}: FlashMessageProps) {
   return (
-    <div className="flash flash-error" role="alert">
+    <div
+      className={`flash flash-${tone}`}
+      role={tone === 'error' ? 'alert' : 'status'}
+    >
       <svg
         aria-hidden="true"
         className="flash-icon"

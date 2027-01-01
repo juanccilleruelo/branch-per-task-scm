@@ -1,3 +1,6 @@
+import type { TaskContentKind } from './taskContent';
+import type { TaskCommentMarkerStatus } from './taskContentMarkers';
+
 export interface GitHubRepository {
   id: number;
   owner: string;
@@ -76,6 +79,12 @@ export interface GitHubComment {
   htmlUrl: string;
 }
 
+export interface GitHubTaskComment extends GitHubComment {
+  isCanonical: boolean;
+  kind: TaskContentKind;
+  markerStatus: TaskCommentMarkerStatus;
+}
+
 export type GitHubCapabilityResult<T> =
   | { status: 'available'; items: T[] }
   | { status: 'unavailable'; message: string };
@@ -91,8 +100,10 @@ export interface GitHubRepositoryOverview {
   issues: GitHubIssue[];
 }
 
+export type GitHubDataSource = 'live' | 'cache';
+
 export type GitHubDataResult<T> =
-  | { status: 'ok'; data: T }
+  | { status: 'ok'; data: T; source?: GitHubDataSource }
   | { status: 'error'; error: string };
 
 export interface GitHubDataBridge {
@@ -105,5 +116,19 @@ export interface GitHubDataBridge {
     owner: string,
     name: string,
     issueNumber: number,
-  ): Promise<GitHubDataResult<GitHubComment[]>>;
+  ): Promise<GitHubDataResult<GitHubTaskComment[]>>;
+  saveIssueDescription(
+    owner: string,
+    name: string,
+    issueNumber: number,
+    body: string,
+  ): Promise<GitHubDataResult<GitHubRepositoryOverview>>;
+  saveTaskComment(
+    owner: string,
+    name: string,
+    issueNumber: number,
+    commentId: number | null,
+    kind: TaskContentKind,
+    content: string,
+  ): Promise<GitHubDataResult<GitHubTaskComment[]>>;
 }

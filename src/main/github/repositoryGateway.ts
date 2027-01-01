@@ -138,6 +138,78 @@ export class GitHubRepositoryGateway {
     }
   }
 
+  async updateIssueBody(
+    owner: string,
+    name: string,
+    issueNumber: number,
+    body: string,
+  ): Promise<void> {
+    const accessToken = await this.options.getAccessToken();
+
+    try {
+      await this.options.client.request(
+        accessToken,
+        'PATCH /repos/{owner}/{repo}/issues/{issue_number}',
+        {
+          owner,
+          repo: name,
+          issue_number: issueNumber,
+          body,
+        },
+      );
+    } catch (error) {
+      throw toGitHubApiError(error, 'Could not update the Task description.');
+    }
+  }
+
+  async createComment(
+    owner: string,
+    name: string,
+    issueNumber: number,
+    body: string,
+  ): Promise<void> {
+    const accessToken = await this.options.getAccessToken();
+
+    try {
+      await this.options.client.request(
+        accessToken,
+        'POST /repos/{owner}/{repo}/issues/{issue_number}/comments',
+        {
+          owner,
+          repo: name,
+          issue_number: issueNumber,
+          body,
+        },
+      );
+    } catch (error) {
+      throw toGitHubApiError(error, 'Could not create the Task comment.');
+    }
+  }
+
+  async updateComment(
+    owner: string,
+    name: string,
+    commentId: number,
+    body: string,
+  ): Promise<void> {
+    const accessToken = await this.options.getAccessToken();
+
+    try {
+      await this.options.client.request(
+        accessToken,
+        'PATCH /repos/{owner}/{repo}/issues/comments/{comment_id}',
+        {
+          owner,
+          repo: name,
+          comment_id: commentId,
+          body,
+        },
+      );
+    } catch (error) {
+      throw toGitHubApiError(error, 'Could not update the Task comment.');
+    }
+  }
+
   private async loadIssues(
     accessToken: string,
     owner: string,

@@ -184,9 +184,10 @@ Initial cached entities:
 | Entity | Main fields |
 |---|---|
 | `Repository` | Id, Owner, Name, GitHub repository id, IsActive, LastSyncedAtUtc |
+| `RepositoryCapabilities` | RepositoryId, IssueTypes, IssueFields, IssueStatuses, LastSyncedAtUtc |
 | `Task` | Id, RepositoryId, IssueNumber, GitHubIssueId, Title, Body, GitHubState, AuthorLogin, CreatedAtUtc, UpdatedAtUtc |
 | `TaskMetadata` | TaskId, IssueType, Effort, Priority, Status, UpdatedAtUtc (values fetched from GitHub) |
-| `TaskComment` | Id, TaskId, GitHubCommentId, AuthorLogin, Body, Kind, IsCanonical, GitHubCreatedAtUtc, GitHubUpdatedAtUtc |
+| `TaskComment` | Id, TaskId, GitHubCommentId, AuthorLogin, Body, Kind, MarkerStatus, IsCanonical, GitHubCreatedAtUtc, GitHubUpdatedAtUtc |
 | `Setting` | Key, Value |
 
 `RepositoryId + IssueNumber` uniquely identifies a Task. `GitHubCommentId` uniquely identifies a cached comment.
@@ -197,19 +198,24 @@ Initial cached entities:
 - Opening a Task fetches the issue and all its comments. Comments are paginated.
 - GitHub writes happen before local cache updates. If the remote write fails, the local cache is not advanced and the error is shown.
 - Type, Effort, Priority and status are written through their native GitHub mechanisms before the cache is updated.
-- Offline mode is read-only. A clear banner explains that writes require connectivity.
+- Offline mode is read-only. A clear banner explains that writes require connectivity; whenever cached data is shown because GitHub could not be reached, the application labels it as cached.
 - Before saving a typed block, the application re-fetches the target issue or comment. If its `updated_at` differs from the cached value, the save is blocked and the user chooses between reloading or overwriting.
 - The canonical comment for a type is the one carrying a valid marker. If several markers of the same type exist, the block is shown as ambiguous and cannot be edited until the user resolves it.
 - Comments without a marker are classified as `comment`. Comments with an unknown or malformed marker are never overwritten and are displayed with a warning.
 - The application never rewrites or deletes a comment it cannot positively identify as a canonical block.
 
-The typed comment marker remains the one agreed for the README, for example:
+The typed comment marker remains the one agreed for the README. Typed comments start with a visible Markdown heading matching their BPT block title, followed by the hidden marker. BPT hides both in its block view. New markers include a hidden notice that identifies them as BPT (branch-per-task-scm) block markers and warns against manual edits, for example:
 
 ```markdown
-<!-- bpt:comment {"schema":1,"kind":"implementation"} -->
+### Implementation
+
+<!-- bpt:comment {"schema":1,"kind":"implementation"}
+This hidden comment is a BPT (branch-per-task-scm) block marker. Do not edit this comment manually. -->
+
+Implementation notes.
 ```
 
-The Description uses the GitHub issue body and needs no marker. One canonical block per type is maintained; `comment` is the only type allowed to have multiple entries.
+Markers from earlier BPT versions remain valid; the next save rewrites the comment in the current layout and adds the notice. The Description uses the GitHub issue body and needs no marker. One canonical block per type is maintained; `comment` is the only type allowed to have multiple entries.
 
 ## 6. Task model
 
@@ -274,7 +280,7 @@ The application follows the GitHub Desktop visual language: a compact top toolba
 
 ### 7.2 Layout and behavior
 
-- **Main menu:** a GitHub menu with sign-in, sign-out, repository selection, and the Native metadata probe window, alongside the standard platform menus.
+- **Main menu:** a GitHub menu with sign-in, sign-out, repository selection, the Native metadata probe window, and a clear-local-cache action, alongside the standard platform menus.
 - **Top bar:** product mark, active repository with a private/public lock indicator, signed-in account, refresh and settings. The repository control opens a repository selection dialog.
 - **Task list:** search, status and type filters, and the New Task action. Each entry shows `#number`, title, type and status.
 - **Task header:** issue number, title, and GitHub-native Type, Effort, Priority and Status, with an Edit metadata action.
@@ -290,7 +296,7 @@ The application follows the GitHub Desktop visual language: a compact top toolba
 
 - Closing a Task with unsaved changes asks for confirmation.
 - Required metadata and block validation run before GitHub writes whenever they affect Task status.
-- The UI never constructs marker text by hand; the parser and block service produce the canonical marker.
+- The UI never constructs marker text by hand; the parser and block service produce the canonical marker. The application stores typed-block markers at the beginning of their comments, preceded by a Markdown heading with the block title, and hides both in its own block view. Legacy comments with markers at the end remain readable and are rewritten on the next save. Generated markers include the BPT hidden-comment notice.
 - Untrusted Markdown is rendered safely with DOMPurify; remote navigation and script execution are blocked.
 - The window uses native platform conventions while keeping the GitHub Desktop-like interior layout.
 

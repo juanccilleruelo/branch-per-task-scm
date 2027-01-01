@@ -7,6 +7,7 @@ import type {
 } from '../shared/appShell';
 import type { BptBridge } from '../shared/bridge';
 import type { AuthState } from '../shared/githubAuth';
+import type { TaskContentKind } from '../shared/taskContent';
 
 const bptBridge: BptBridge = Object.freeze({
   appName: APP_NAME,
@@ -40,6 +41,34 @@ const bptBridge: BptBridge = Object.freeze({
         name,
         issueNumber,
       }),
+    saveIssueDescription: (
+      owner: string,
+      name: string,
+      issueNumber: number,
+      body: string,
+    ) =>
+      ipcRenderer.invoke('github-data:save-issue-description', {
+        body,
+        name,
+        issueNumber,
+        owner,
+      }),
+    saveTaskComment: (
+      owner: string,
+      name: string,
+      issueNumber: number,
+      commentId: number | null,
+      kind: TaskContentKind,
+      content: string,
+    ) =>
+      ipcRenderer.invoke('github-data:save-task-comment', {
+        commentId,
+        content,
+        issueNumber,
+        kind,
+        name,
+        owner,
+      }),
   },
   settings: {
     get: () => ipcRenderer.invoke('ui-settings:get'),
@@ -47,6 +76,8 @@ const bptBridge: BptBridge = Object.freeze({
       ipcRenderer.invoke('ui-settings:set-last-repository', fullName),
   },
   app: {
+    openExternal: (url: string) =>
+      ipcRenderer.invoke('app-shell:open-external', url),
     setActiveRepository: (repository: ActiveRepositoryReference | null) =>
       ipcRenderer.invoke('app-shell:set-active-repository', repository),
     onMenuCommand: (listener: (command: AppMenuCommand) => void) => {

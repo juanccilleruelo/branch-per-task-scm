@@ -8,6 +8,7 @@ export interface ApplicationMenuActions {
   signOut(): void;
   chooseRepository(): void;
   openMetadataProbe(): void;
+  clearLocalCache(): void;
 }
 
 export function buildApplicationMenuTemplate(
@@ -42,6 +43,11 @@ export function buildApplicationMenuTemplate(
         label: 'Native metadata probe',
         enabled: signedIn && activeRepository !== null,
         click: () => actions.openMetadataProbe(),
+      },
+      { type: 'separator' },
+      {
+        label: 'Clear local cache…',
+        click: () => actions.clearLocalCache(),
       },
     ],
   };

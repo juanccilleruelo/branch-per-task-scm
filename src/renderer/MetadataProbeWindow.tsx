@@ -96,6 +96,12 @@ export function MetadataProbeWindow({ owner, name }: MetadataWindowRequest) {
           </p>
         ) : null}
 
+        {overview && result?.status === 'ok' && result.source === 'cache' ? (
+          <FlashMessage tone="warning">
+            GitHub could not be reached. Showing cached metadata.
+          </FlashMessage>
+        ) : null}
+
         {result?.status === 'error' ? (
           <FlashMessage
             action={

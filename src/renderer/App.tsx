@@ -51,7 +51,7 @@ function AuthPanel({
   if (auth.status === 'signedOut') {
     return (
       <section className="welcome">
-        <p className="eyebrow">Phase 1 · Authentication</p>
+        <p className="eyebrow">Authentication</p>
         <h1>Sign in with GitHub</h1>
         <p className="welcome-copy">
           Connect your GitHub account to manage issues and comments. GitHub will
@@ -352,7 +352,7 @@ export function App() {
           )}
         </div>
         <div className="phase-chip">
-          {signedIn ? 'Phase 1 · GitHub probe' : 'Phase 1 · GitHub sign-in'}
+          {signedIn ? 'GitHub Tasks' : 'GitHub sign-in'}
         </div>
         {auth?.status === 'signedIn' ? (
           <div className="topbar-account">

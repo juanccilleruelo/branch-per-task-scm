@@ -341,6 +341,61 @@ describe('GitHub repository gateway', () => {
     );
   });
 
+  it('updates the issue body through the GitHub API', async () => {
+    const request = vi.fn(async () => ({}));
+    const gateway = new GitHubRepositoryGateway({
+      getAccessToken: vi.fn(async () => 'token'),
+      client: createClient(request),
+    });
+
+    await gateway.updateIssueBody('octo', 'repo', 42, 'Updated body');
+
+    expect(request).toHaveBeenCalledWith(
+      'token',
+      'PATCH /repos/{owner}/{repo}/issues/{issue_number}',
+      {
+        owner: 'octo',
+        repo: 'repo',
+        issue_number: 42,
+        body: 'Updated body',
+      },
+    );
+  });
+
+  it('creates and updates comments through the GitHub API', async () => {
+    const request = vi.fn(async () => ({}));
+    const gateway = new GitHubRepositoryGateway({
+      getAccessToken: vi.fn(async () => 'token'),
+      client: createClient(request),
+    });
+
+    await gateway.createComment('octo', 'repo', 42, 'New comment');
+    await gateway.updateComment('octo', 'repo', 9001, 'Updated comment');
+
+    expect(request).toHaveBeenNthCalledWith(
+      1,
+      'token',
+      'POST /repos/{owner}/{repo}/issues/{issue_number}/comments',
+      {
+        owner: 'octo',
+        repo: 'repo',
+        issue_number: 42,
+        body: 'New comment',
+      },
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      2,
+      'token',
+      'PATCH /repos/{owner}/{repo}/issues/comments/{comment_id}',
+      {
+        owner: 'octo',
+        repo: 'repo',
+        comment_id: 9001,
+        body: 'Updated comment',
+      },
+    );
+  });
+
   it('maps an HTTP 403 on the repository list to a clear error', async () => {
     const gateway = new GitHubRepositoryGateway({
       getAccessToken: vi.fn(async () => 'token'),

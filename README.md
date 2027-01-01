@@ -47,9 +47,20 @@ At the appropriate point, each Task becomes a branch of the repository. The mech
 
 ### Block 3 — Typed task comments
 
-The application maintains typed content for each Task. The Description lives in the GitHub issue body; the other types are comments identified by a hidden marker. For example, `<!-- bpt:comment {"schema":1,"kind":"implementation"} -->`. Plain comments without a marker are treated as `comment`.
+The application maintains typed content for each Task. The Description lives in the GitHub issue body; the other types are comments that begin with a visible Markdown heading matching their BPT block title, followed by a hidden marker. BPT hides both the heading and the marker in its block view. The marker includes a hidden notice that identifies the comment as a BPT (branch-per-task-scm) block marker and warns against editing it manually. For example:
 
-At this stage, the application does not modify repository content.
+```markdown
+### Implementation
+
+<!-- bpt:comment {"schema":1,"kind":"implementation"}
+This hidden comment is a BPT (branch-per-task-scm) block marker. Do not edit this comment manually. -->
+
+Implementation notes.
+```
+
+Markers created by earlier BPT versions remain valid. The next time a block is saved, the comment is rewritten in this layout and receives the notice. Plain comments without a marker are treated as `comment`.
+
+The application writes these blocks and plain comments through GitHub, but it does not modify repository files, branches, or commits.
 
 The application presents these blocks in the following fixed order, regardless of how GitHub orders the comments in its web interface:
 
@@ -90,7 +101,13 @@ Hot module replacement is disabled temporarily in development because Electron 4
 
 The application signs in with GitHub OAuth Device Flow. Start the application, select **Sign in with GitHub**, and enter the code shown in the window at `https://github.com/login/device`. The requested `repo` scope covers public and private repositories. The application stores the OAuth access and refresh tokens with Electron `safeStorage` in the application's user-data directory; no OAuth client secret is embedded or required. The public OAuth App client ID is configured in [src/main/github/config.ts](src/main/github/config.ts).
 
-After sign-in, the Phase 1 repository explorer lists accessible repositories, their issues, and their comments. The top bar shows the current repository with a lock that indicates whether it is private or public; selecting it opens the repository chooser. The last selected repository is restored on the next launch. The GitHub menu opens the repository chooser and the native metadata probe window, which shows the repository's issue type, issue field, and issue status definitions. This view is read-only; Task creation, typed comments, caching, and repository operations come in later phases.
+After sign-in, the GitHub Tasks workspace lists accessible repositories and their Tasks. The top bar shows the current repository with a lock that indicates whether it is private or public; selecting it opens the repository chooser. The last selected repository is restored on the next launch. The GitHub menu opens the repository chooser and the native metadata probe window, which shows the repository's issue type, issue field, and issue status definitions.
+
+The Tasks list supports search and native Type and Status filters. A Task screen shows its GitHub-native metadata, the typed blocks in their fixed order (Description, Proposal, Implementation, Resolution, Unit Tests, Integration Tests, Problems), and the chronological comments. Typed blocks and plain comments can be added or edited through a Markdown source and preview dialog. Saves are sent to GitHub first and the local cache is refreshed afterwards. Typed-comment markers are written and parsed by the application, not by hand. New Task creation, native metadata editing and status transitions, repository operations, and AI handoff come in later phases.
+
+### Local cache
+
+The application caches repositories, issues, native metadata definitions, and comments in `bpt-cache.db` in the application's user-data directory, using Node's built-in SQLite. The cache uses versioned migrations and never contains GitHub tokens. GitHub remains the source of truth: if GitHub cannot be reached, the application shows previously cached data with a clear warning, and the cache can be deleted safely because it is downloaded again on the next synchronization. Use **GitHub → Clear local cache…** to remove it from the application.
 
 ### Unit-test runner
 

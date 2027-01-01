@@ -1,14 +1,22 @@
 import { useEffect, useState } from 'react';
 
 import type {
-  GitHubComment,
   GitHubDataResult,
   GitHubIssue,
   GitHubRepository,
   GitHubRepositoryOverview,
+  GitHubTaskComment,
 } from '../shared/githubRepository';
+import { TASK_BLOCK_DEFINITIONS } from '../shared/taskContent';
+import {
+  extractTaskCommentContent,
+  type TaskCommentMarkerKind,
+} from '../shared/taskContentMarkers';
 import { FlashMessage } from './FlashMessage';
 import { RepositoryPickerDialog } from './RepositoryPickerDialog';
+import { TaskEditorDialog } from './TaskEditorDialog';
+import { TaskScreen } from './TaskScreen';
+import { titleCase } from './formatting';
 import { resolveInitialRepository } from './repositorySelection';
 
 interface GitHubExplorerProps {
@@ -23,29 +31,26 @@ interface IssueListProps {
   onSelectIssue: (issueNumber: number) => void;
 }
 
-interface IssueDetailProps {
-  issue: GitHubIssue;
-  commentsResult: GitHubDataResult<GitHubComment[]> | null;
-  commentsLoading: boolean;
-  onRetryComments: () => void;
+type TaskEditorTarget =
+  | { type: 'description' }
+  | {
+      type: 'typed-block';
+      kind: TaskCommentMarkerKind;
+      commentId: number | null;
+    }
+  | { type: 'comment'; commentId: number | null };
+
+interface TaskEditorState {
+  initialContent: string;
+  target: TaskEditorTarget;
+  title: string;
 }
 
-const dateFormatter = new Intl.DateTimeFormat('en', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-});
-
-function formatDate(value: string): string {
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp)
-    ? dateFormatter.format(new Date(timestamp))
-    : value;
-}
-
-function titleCase(value: string): string {
-  return value.length > 0
-    ? `${value[0]?.toUpperCase() ?? ''}${value.slice(1)}`
-    : value;
+function taskBlockLabel(kind: TaskCommentMarkerKind): string {
+  return (
+    TASK_BLOCK_DEFINITIONS.find((block) => block.kind === kind)?.label ??
+    titleCase(kind.replaceAll('_', ' '))
+  );
 }
 
 function requestFailure(error: unknown): string {
@@ -59,19 +64,89 @@ function IssueList({
   selectedIssueNumber,
   onSelectIssue,
 }: IssueListProps) {
+  const [query, setQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const typeValues = Array.from(
+    new Set(issues.map((issue) => issue.issueType?.name ?? '')),
+  ).sort((left, right) => left.localeCompare(right));
+  const statusValues = Array.from(
+    new Set(issues.map((issue) => issue.status?.name ?? '')),
+  ).sort((left, right) => left.localeCompare(right));
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredIssues = issues.filter((issue) => {
+    const matchesQuery =
+      normalizedQuery.length === 0 ||
+      [
+        `#${issue.number}`,
+        issue.title,
+        issue.issueType?.name ?? '',
+        issue.status?.name ?? '',
+      ].some((value) => value.toLowerCase().includes(normalizedQuery));
+    const matchesType =
+      typeFilter === 'all' || (issue.issueType?.name ?? '') === typeFilter;
+    const matchesStatus =
+      statusFilter === 'all' || (issue.status?.name ?? '') === statusFilter;
+
+    return matchesQuery && matchesType && matchesStatus;
+  });
+
   return (
-    <section className="panel issue-list-panel" aria-label="Issues">
+    <section className="panel issue-list-panel" aria-label="Tasks">
       <header className="panel-header">
-        <h2>Issues</h2>
-        <span className="muted">{issues.length}</span>
+        <h2>Tasks</h2>
+        <span className="muted">
+          {filteredIssues.length === issues.length
+            ? issues.length
+            : `${filteredIssues.length} of ${issues.length}`}
+        </span>
       </header>
+
+      {issues.length > 0 ? (
+        <div className="task-filters">
+          <input
+            aria-label="Search Tasks"
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search Tasks"
+            type="search"
+            value={query}
+          />
+          <select
+            aria-label="Filter by type"
+            onChange={(event) => setTypeFilter(event.target.value)}
+            value={typeFilter}
+          >
+            <option value="all">All types</option>
+            {typeValues.map((value) => (
+              <option key={value || '__none__'} value={value}>
+                {value || 'No type'}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by status"
+            onChange={(event) => setStatusFilter(event.target.value)}
+            value={statusFilter}
+          >
+            <option value="all">All statuses</option>
+            {statusValues.map((value) => (
+              <option key={value || '__none__'} value={value}>
+                {value || 'No status'}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
+
       {issues.length === 0 ? (
         <p className="empty-copy">
-          No issues were returned for this repository.
+          No Tasks were returned for this repository.
         </p>
+      ) : filteredIssues.length === 0 ? (
+        <p className="empty-copy">No Tasks match these filters.</p>
       ) : (
         <div className="issue-list">
-          {issues.map((issue) => {
+          {filteredIssues.map((issue) => {
             const selected = issue.number === selectedIssueNumber;
 
             return (
@@ -104,112 +179,6 @@ function IssueList({
   );
 }
 
-function IssueDetail({
-  issue,
-  commentsResult,
-  commentsLoading,
-  onRetryComments,
-}: IssueDetailProps) {
-  const comments = commentsResult?.status === 'ok' ? commentsResult.data : [];
-  const commentsPending = commentsLoading || commentsResult === null;
-  const commentsLabel = commentsPending
-    ? 'Comments'
-    : issue.commentsCount > comments.length
-      ? `Comments (${comments.length} of ${issue.commentsCount})`
-      : `Comments (${comments.length})`;
-
-  return (
-    <article className="panel issue-detail-panel">
-      <header className="issue-detail-header">
-        <div className="issue-title-row">
-          <span className="issue-number">#{issue.number}</span>
-          <h2>{issue.title}</h2>
-        </div>
-        <div className="issue-badges">
-          <span className="badge">State: {titleCase(issue.state)}</span>
-          <span className="badge">Type: {issue.issueType?.name ?? 'None'}</span>
-          <span className="badge">Status: {issue.status?.name ?? 'None'}</span>
-        </div>
-        <p className="issue-byline">
-          {issue.authorLogin
-            ? `By @${issue.authorLogin}`
-            : 'By an unknown account'}
-          {' · '}
-          Updated {formatDate(issue.updatedAt)}
-        </p>
-      </header>
-
-      {issue.fieldValues.length > 0 ? (
-        <dl className="issue-field-values">
-          {issue.fieldValues.map((fieldValue) => (
-            <div key={fieldValue.fieldId}>
-              <dt>{fieldValue.fieldName ?? `Field ${fieldValue.fieldId}`}</dt>
-              <dd>{fieldValue.displayValue || 'No value'}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
-
-      <section className="issue-section">
-        <h3 className="section-label">Description</h3>
-        <pre className="body-text">
-          {issue.body.length > 0 ? issue.body : 'No description.'}
-        </pre>
-      </section>
-
-      <section className="issue-section">
-        <h3 className="section-label">{commentsLabel}</h3>
-        {commentsPending ? (
-          <p className="muted">Loading comments…</p>
-        ) : commentsResult?.status === 'error' ? (
-          <FlashMessage
-            action={
-              <button
-                className="button button-secondary"
-                type="button"
-                onClick={onRetryComments}
-              >
-                Try again
-              </button>
-            }
-          >
-            {commentsResult.error}
-          </FlashMessage>
-        ) : comments.length === 0 ? (
-          <p className="muted">No comments.</p>
-        ) : (
-          <>
-            {issue.commentsCount > comments.length ? (
-              <p className="muted">
-                Showing {comments.length} of {issue.commentsCount} comments.
-              </p>
-            ) : null}
-            <div className="comment-list">
-              {comments.map((comment) => (
-                <article key={comment.id} className="comment">
-                  <header className="comment-header">
-                    <strong>
-                      {comment.authorLogin
-                        ? `@${comment.authorLogin}`
-                        : 'Unknown account'}
-                    </strong>
-                    <span>{formatDate(comment.createdAt)}</span>
-                  </header>
-                  <pre className="body-text comment-body">
-                    {comment.body.length > 0
-                      ? comment.body
-                      : 'No comment text.'}
-                  </pre>
-                </article>
-              ))}
-            </div>
-          </>
-        )}
-      </section>
-    </article>
-  );
-}
-
 export function GitHubExplorer({
   onCloseRepositoryPicker,
   onRepositoryChange,
@@ -233,10 +202,11 @@ export function GitHubExplorer({
     null,
   );
   const [commentsResult, setCommentsResult] = useState<GitHubDataResult<
-    GitHubComment[]
+    GitHubTaskComment[]
   > | null>(null);
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [commentsRequest, setCommentsRequest] = useState(0);
+  const [editor, setEditor] = useState<TaskEditorState | null>(null);
 
   const repositories =
     repositoriesResult?.status === 'ok' ? repositoriesResult.data : [];
@@ -442,6 +412,7 @@ export function GitHubExplorer({
   const handleSelectRepository = (repository: GitHubRepository) => {
     setSelectedRepository(repository);
     setSelectedIssueNumber(null);
+    setEditor(null);
     setOverviewResult(null);
     setOverviewLoading(true);
     setCommentsResult(null);
@@ -462,6 +433,7 @@ export function GitHubExplorer({
 
   const handleReloadRepository = () => {
     setSelectedIssueNumber(null);
+    setEditor(null);
     setCommentsResult(null);
     setOverviewResult(null);
     setOverviewLoading(true);
@@ -476,13 +448,104 @@ export function GitHubExplorer({
     setCommentsRequest((current) => current + 1);
   };
 
+  const openDescriptionEditor = () => {
+    if (!selectedIssue) {
+      return;
+    }
+
+    setEditor({
+      initialContent: selectedIssue.body,
+      target: { type: 'description' },
+      title:
+        selectedIssue.body.trim().length > 0
+          ? 'Edit Description'
+          : 'Add Description',
+    });
+  };
+
+  const openBlockEditor = (
+    kind: TaskCommentMarkerKind,
+    comment: GitHubTaskComment | null,
+  ) => {
+    setEditor({
+      initialContent: comment ? extractTaskCommentContent(comment.body) : '',
+      target: {
+        type: 'typed-block',
+        kind,
+        commentId: comment?.id ?? null,
+      },
+      title: `${comment ? 'Edit' : 'Add'} ${taskBlockLabel(kind)}`,
+    });
+  };
+
+  const openCommentEditor = (comment: GitHubTaskComment | null) => {
+    setEditor({
+      initialContent: comment?.body ?? '',
+      target: { type: 'comment', commentId: comment?.id ?? null },
+      title: comment ? 'Edit comment' : 'Add comment',
+    });
+  };
+
+  const handleEditorSave = async (content: string): Promise<string | null> => {
+    if (!selectedRepository || !selectedIssue || !editor) {
+      return 'No Task is selected.';
+    }
+
+    if (content.trim().length === 0) {
+      return 'Content cannot be empty.';
+    }
+
+    if (editor.target.type === 'description') {
+      const result = await window.bpt.data.saveIssueDescription(
+        selectedRepository.owner,
+        selectedRepository.name,
+        selectedIssue.number,
+        content,
+      );
+      if (result.status === 'error') {
+        return result.error;
+      }
+
+      setOverviewResult(result);
+      return null;
+    }
+
+    const target = editor.target;
+    const result = await window.bpt.data.saveTaskComment(
+      selectedRepository.owner,
+      selectedRepository.name,
+      selectedIssue.number,
+      target.commentId,
+      target.type === 'typed-block' ? target.kind : 'comment',
+      content,
+    );
+    if (result.status === 'error') {
+      return result.error;
+    }
+
+    setCommentsResult(result);
+    return null;
+  };
+
   const repositoriesError =
     repositoriesResult?.status === 'error' ? repositoriesResult.error : null;
   const overviewError =
     overviewResult?.status === 'error' ? overviewResult.error : null;
+  const usingCachedData =
+    (repositoriesResult?.status === 'ok' &&
+      repositoriesResult.source === 'cache') ||
+    (overviewResult?.status === 'ok' && overviewResult.source === 'cache') ||
+    (commentsResult?.status === 'ok' && commentsResult.source === 'cache');
 
   return (
     <div className="explorer">
+      {usingCachedData ? (
+        <FlashMessage tone="warning">
+          GitHub could not be reached. Some data is being shown from the local
+          cache.
+        </FlashMessage>
+      ) : null}
+
       {settingsError ? <FlashMessage>{settingsError}</FlashMessage> : null}
 
       {repositoriesError ? (
@@ -535,7 +598,7 @@ export function GitHubExplorer({
       {selectedRepository && overviewLoading ? (
         <section className="panel explorer-message" aria-live="polite">
           <h2>{selectedRepository.fullName}</h2>
-          <p>Loading issues…</p>
+          <p>Loading Tasks…</p>
         </section>
       ) : null}
 
@@ -564,16 +627,23 @@ export function GitHubExplorer({
               onSelectIssue={setSelectedIssueNumber}
             />
             {selectedIssue ? (
-              <IssueDetail
-                issue={selectedIssue}
-                commentsResult={commentsResult}
+              <TaskScreen
                 commentsLoading={commentsLoading}
+                commentsResult={commentsResult}
+                editingDisabled={usingCachedData}
+                issue={selectedIssue}
+                onAddComment={() => {
+                  openCommentEditor(null);
+                }}
+                onEditBlock={openBlockEditor}
+                onEditComment={openCommentEditor}
+                onEditDescription={openDescriptionEditor}
                 onRetryComments={handleRetryComments}
               />
             ) : (
               <section className="panel issue-detail-panel explorer-detail-empty">
                 <p className="muted">
-                  Select an issue to view its description and comments.
+                  Select a Task to view its description, blocks, and comments.
                 </p>
               </section>
             )}
@@ -591,6 +661,17 @@ export function GitHubExplorer({
           repositoriesLoading={repositoriesLoading}
           selectedRepository={selectedRepository}
           settingsError={settingsError}
+        />
+      ) : null}
+
+      {editor ? (
+        <TaskEditorDialog
+          initialContent={editor.initialContent}
+          onClose={() => {
+            setEditor(null);
+          }}
+          onSave={handleEditorSave}
+          title={editor.title}
         />
       ) : null}
     </div>
