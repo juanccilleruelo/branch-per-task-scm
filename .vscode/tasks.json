@@ -2,38 +2,6 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Electron: Start for debugging",
-      "detail": "Compile, start Electron paused on its inspector, and wait for the debugger",
-      "type": "process",
-      "command": "node",
-      "args": [
-        "scripts/start.mjs",
-        "--debug"
-      ],
-      "isBackground": true,
-      "problemMatcher": {
-        "owner": "bpt-electron-debug",
-        "pattern": [
-          {
-            "regexp": "^(__BPT_NO_DIAGNOSTIC__):(\\d+):(.*)$",
-            "file": 1,
-            "line": 2,
-            "message": 3
-          }
-        ],
-        "background": {
-          "activeOnStart": true,
-          "beginsPattern": "BPT_DEBUG_BUILD",
-          "endsPattern": "BPT_DEBUG_READY"
-        }
-      },
-      "presentation": {
-        "reveal": "always",
-        "panel": "dedicated",
-        "clear": true
-      }
-    },
-    {
       "label": "Electron: Stop",
       "detail": "Stop the Electron development process",
       "type": "process",

@@ -82,11 +82,15 @@ npm test
 
 `npm start` launches the development shell. On Windows it starts Electron with the Chromium sandbox disabled because the development runtime was crashing before the application started on the development machine. Packaged builds keep the normal Electron sandbox and fuse configuration.
 
+On Windows, the development launcher uses a cached copy of the Electron runtime under the user's local application-data directory. This keeps the development executable outside any restricted workspace location and prevents Windows integrity policies from blocking browser launch or settings storage.
+
 Hot module replacement is disabled temporarily in development because Electron 45 removed a Node module that Forge's webpack dev client injects into sandboxed preload scripts. Reload the window (Ctrl+R) to pick up renderer changes.
 
 ### GitHub sign-in
 
 The application signs in with GitHub OAuth Device Flow. Start the application, select **Sign in with GitHub**, and enter the code shown in the window at `https://github.com/login/device`. The requested `repo` scope covers public and private repositories. The application stores the OAuth access and refresh tokens with Electron `safeStorage` in the application's user-data directory; no OAuth client secret is embedded or required. The public OAuth App client ID is configured in [src/main/github/config.ts](src/main/github/config.ts).
+
+After sign-in, the Phase 1 repository explorer lists accessible repositories, their issues, and their comments. The top bar shows the current repository with a lock that indicates whether it is private or public; selecting it opens the repository chooser. The last selected repository is restored on the next launch. The GitHub menu opens the repository chooser and the native metadata probe window, which shows the repository's issue type, issue field, and issue status definitions. This view is read-only; Task creation, typed comments, caching, and repository operations come in later phases.
 
 ### Unit-test runner
 
@@ -116,11 +120,11 @@ The executable is written under `out/test-runner/`. On Windows it is `BPT-TestRu
 
 ### Visual Studio Code
 
-Open the project folder in Visual Studio Code. Select **Electron: Launch** and press `F5` to compile and launch the development shell with the main-process debugger attached. To launch without debugging, select **Electron: Run** and press `Ctrl+F5`. `Shift+F5` stops the running application, `F9` toggles breakpoints, and `F10`/`F11` step through the code. `Ctrl+Shift+B` runs the default build task and packages the application.
+Open the project folder in Visual Studio Code and press `F5` to compile and launch the development shell. The build output appears in the integrated terminal, and the window opens when compilation finishes. F5 runs without attaching the debugger. `Shift+F5` stops the running application. `Ctrl+Shift+B` runs the default build task and packages the application. For the same development launch from a terminal, use `npm start`.
 
-In Visual Studio Code, `F5` always runs the configuration currently selected in the Run and Debug view. Use **Electron: Launch** or **Electron: Run** for the main application. The unit-test runner is launched from its own window or executable, not from the VS Code Run and Debug list.
+The workspace exposes one main-application launch configuration, **Electron: Launch**. The unit-test runner is launched from its own window or executable, not from the VS Code Run and Debug list.
 
-The debug and run configurations are in [.vscode/launch.json](.vscode/launch.json); the build, test, typecheck and lint tasks are in [.vscode/tasks.json](.vscode/tasks.json).
+The launch configuration is in [.vscode/launch.json](.vscode/launch.json); the build, test, typecheck and lint tasks are in [.vscode/tasks.json](.vscode/tasks.json).
 
 Other checks:
 

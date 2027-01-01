@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 
-import type { AuthState, GitHubUser } from '../shared/githubAuth';
+import type { AuthState } from '../shared/githubAuth';
+import type { GitHubRepository } from '../shared/githubRepository';
+import { GitHubExplorer } from './GitHubExplorer';
+import { RepositoryVisibilityIcon } from './RepositoryVisibilityIcon';
 
 const PLATFORM_LABELS: Record<string, string> = {
   win32: 'Windows',
@@ -8,13 +11,14 @@ const PLATFORM_LABELS: Record<string, string> = {
   linux: 'Linux',
 };
 
+type AuthPanelState = Exclude<AuthState, { status: 'signedIn' }>;
+
 interface AuthPanelProps {
-  auth: AuthState | null;
+  auth: AuthPanelState | null;
   appShortName: string;
   platform: string;
   verificationError: string | null;
   onSignIn: () => void;
-  onSignOut: () => void;
   onOpenVerification: () => void;
 }
 
@@ -24,24 +28,12 @@ function getErrorMessage(error: unknown): string {
     : 'Something went wrong. Try again.';
 }
 
-function getUserInitials(user: GitHubUser): string {
-  const label = user.name?.trim() || user.login;
-  const parts = label.split(/\s+/).filter(Boolean);
-
-  if (parts.length > 1) {
-    return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
-  }
-
-  return label.slice(0, 2).toUpperCase();
-}
-
 function AuthPanel({
   auth,
   appShortName,
   platform,
   verificationError,
   onSignIn,
-  onSignOut,
   onOpenVerification,
 }: AuthPanelProps) {
   if (!auth) {
@@ -138,41 +130,6 @@ function AuthPanel({
     );
   }
 
-  if (auth.status === 'signedIn') {
-    const user = auth.user;
-    const displayName = user.name?.trim() || user.login;
-
-    return (
-      <section className="welcome">
-        <p className="eyebrow">GitHub connected</p>
-        <h1>Signed in with GitHub</h1>
-        <p className="welcome-copy">
-          Your GitHub session is active. Repository selection and native issue
-          metadata come next.
-        </p>
-        <div className="auth-user">
-          <span className="avatar" aria-hidden="true">
-            {getUserInitials(user)}
-          </span>
-          <span className="auth-user-details">
-            <strong>{displayName}</strong>
-            <span>@{user.login}</span>
-          </span>
-          <span className="connected-badge">Connected</span>
-        </div>
-        <div className="auth-actions">
-          <button
-            className="button button-secondary"
-            type="button"
-            onClick={onSignOut}
-          >
-            Sign out
-          </button>
-        </div>
-      </section>
-    );
-  }
-
   return (
     <section className="welcome">
       <p className="eyebrow">GitHub sign-in</p>
@@ -223,6 +180,9 @@ export function App() {
   const bridge = window.bpt;
   const platform = PLATFORM_LABELS[bridge.platform] ?? bridge.platform;
   const [auth, setAuth] = useState<AuthState | null>(null);
+  const [activeRepository, setActiveRepository] =
+    useState<GitHubRepository | null>(null);
+  const [repositoryPickerOpen, setRepositoryPickerOpen] = useState(false);
   const [verificationError, setVerificationError] = useState<string | null>(
     null,
   );
@@ -254,6 +214,37 @@ export function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (auth?.status !== 'signedIn') {
+      setActiveRepository(null);
+      setRepositoryPickerOpen(false);
+    }
+  }, [auth?.status]);
+
+  useEffect(() => {
+    void window.bpt.app
+      .setActiveRepository(
+        activeRepository
+          ? { owner: activeRepository.owner, name: activeRepository.name }
+          : null,
+      )
+      .catch(() => {
+        // The native menu is optional; keep the explorer usable if it fails.
+      });
+  }, [activeRepository]);
+
+  useEffect(() => {
+    if (auth?.status !== 'signedIn') {
+      return;
+    }
+
+    return window.bpt.app.onMenuCommand((command) => {
+      if (command === 'choose-repository') {
+        setRepositoryPickerOpen(true);
+      }
+    });
+  }, [auth?.status]);
+
   const handleSignIn = () => {
     setVerificationError(null);
     void window.bpt.auth
@@ -268,7 +259,11 @@ export function App() {
     setVerificationError(null);
     void window.bpt.auth
       .signOut()
-      .then((state) => setAuth(state))
+      .then((state) => {
+        setAuth(state);
+        setActiveRepository(null);
+        setRepositoryPickerOpen(false);
+      })
       .catch((error: unknown) => {
         setAuth({ status: 'error', error: getErrorMessage(error) });
       });
@@ -283,10 +278,16 @@ export function App() {
     });
   };
 
+  const handleCloseRepositoryPicker = () => {
+    setRepositoryPickerOpen(false);
+  };
+
   const signedIn = auth?.status === 'signedIn';
-  const repositoryLabel = signedIn
-    ? 'No repository connected'
-    : 'Not signed in';
+  const authPanelState: AuthPanelState | null =
+    auth?.status === 'signedIn' ? null : auth;
+  const repositoryButtonLabel = activeRepository
+    ? `Current repository: ${activeRepository.fullName}, ${activeRepository.isPrivate ? 'private' : 'public'}. Change repository.`
+    : 'Current repository: no repository selected. Change repository.';
 
   return (
     <div className="app-shell">
@@ -296,43 +297,107 @@ export function App() {
           <span className="brand-name">{bridge.appName}</span>
         </div>
         <div className="repository-context">
-          <span className="repository-label">{repositoryLabel}</span>
+          {signedIn ? (
+            <button
+              aria-expanded={repositoryPickerOpen}
+              aria-haspopup="dialog"
+              aria-label={repositoryButtonLabel}
+              className="repository-context-button"
+              onClick={() => setRepositoryPickerOpen(true)}
+              title={
+                activeRepository
+                  ? `${activeRepository.isPrivate ? 'Private' : 'Public'} repository · Change repository`
+                  : 'Change repository'
+              }
+              type="button"
+            >
+              {activeRepository ? (
+                <RepositoryVisibilityIcon
+                  isPrivate={activeRepository.isPrivate}
+                />
+              ) : null}
+              <span className="repository-context-text">
+                <span className="repository-context-label">
+                  Current repository
+                </span>
+                <span className="repository-context-name">
+                  {activeRepository?.name ?? 'No repository selected'}
+                </span>
+              </span>
+              <svg
+                aria-hidden="true"
+                className="repository-context-chevron"
+                focusable="false"
+                viewBox="0 0 16 16"
+              >
+                <path
+                  d="m4 6 4 4 4-4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="1.5"
+                />
+              </svg>
+            </button>
+          ) : (
+            <div className="repository-context-static">
+              <span className="repository-context-text">
+                <span className="repository-context-label">
+                  Current repository
+                </span>
+                <span className="repository-context-name">Not signed in</span>
+              </span>
+            </div>
+          )}
         </div>
-        <div className="phase-chip">Phase 1 · GitHub sign-in</div>
+        <div className="phase-chip">
+          {signedIn ? 'Phase 1 · GitHub probe' : 'Phase 1 · GitHub sign-in'}
+        </div>
+        {auth?.status === 'signedIn' ? (
+          <div className="topbar-account">
+            <span className="topbar-login">@{auth.user.login}</span>
+            <button
+              className="button button-secondary topbar-button"
+              type="button"
+              onClick={handleSignOut}
+            >
+              Sign out
+            </button>
+          </div>
+        ) : null}
       </header>
 
-      <div className="workspace">
-        <aside className="sidebar" aria-label="Task list">
-          <h2 className="sidebar-title">Tasks</h2>
-          <div className="sidebar-empty">
-            {signedIn ? (
-              <>
-                <p>No Tasks loaded</p>
-                <span>
-                  GitHub issues will appear here after repository selection.
-                </span>
-              </>
-            ) : (
-              <>
-                <p>Not signed in</p>
-                <span>Sign in with GitHub to load Tasks.</span>
-              </>
-            )}
-          </div>
-        </aside>
-
-        <main className="content">
-          <AuthPanel
-            auth={auth}
-            appShortName={bridge.appShortName}
-            platform={platform}
-            verificationError={verificationError}
-            onSignIn={handleSignIn}
-            onSignOut={handleSignOut}
-            onOpenVerification={handleOpenVerification}
+      {signedIn ? (
+        <main className="content content-explorer">
+          <GitHubExplorer
+            onCloseRepositoryPicker={handleCloseRepositoryPicker}
+            onRepositoryChange={setActiveRepository}
+            repositoryPickerOpen={repositoryPickerOpen}
           />
         </main>
-      </div>
+      ) : (
+        <div className="workspace">
+          <aside className="sidebar" aria-label="Task list">
+            <h2 className="sidebar-title">Tasks</h2>
+            <div className="sidebar-empty">
+              <p>Not signed in</p>
+              <span>Sign in with GitHub to load Tasks.</span>
+            </div>
+          </aside>
+
+          <main className="content">
+            <AuthPanel
+              auth={authPanelState}
+              appShortName={bridge.appShortName}
+              platform={platform}
+              verificationError={verificationError}
+              onSignIn={handleSignIn}
+              onOpenVerification={handleOpenVerification}
+            />
+          </main>
+        </div>
+      )}
     </div>
   );
 }

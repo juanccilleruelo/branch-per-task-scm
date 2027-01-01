@@ -73,7 +73,7 @@ The MVP is done when:
 | UI framework | Our own React components and SCSS/CSS, using Primer design tokens and Octicons as libraries | Close to the GitHub Desktop visual language while keeping the implementation and identity our own. |
 | IDE | Visual Studio Code | Already installed and well suited to TypeScript and Electron. |
 | Build and packaging | Electron Forge with webpack, npm and TypeScript | The tooling family used by GitHub Desktop; produces packages for each target OS. |
-| GitHub API | `@octokit/rest` for GitHub REST access; GitHub's OAuth endpoints directly for Device Flow and token refresh | Official SDK for issues and comments; direct OAuth requests preserve expiring-access-token refresh data without embedding a client secret. |
+| GitHub API | `@octokit/rest` for GitHub REST, `@octokit/graphql` for repository issue field definitions, and GitHub's OAuth endpoints directly for Device Flow and token refresh | Official clients for issues and comments; issue types and planning statuses use repository-scoped REST endpoints, while repository issue fields are available through GraphQL. Requests use GitHub REST API version `2026-03-10`; direct OAuth requests preserve expiring-access-token refresh data without embedding a client secret. |
 | Authentication | GitHub OAuth Device Flow with the `repo` scope for public and private repositories; access and refresh tokens protected with Electron `safeStorage` | Accepted flow; no client secret embedded; OS-backed token protection and refresh-token renewal. |
 | Local storage | SQLite cache through Node's built-in `node:sqlite`; small JSON settings file | Minimum local data; no native database dependency; cache is disposable. |
 | Markdown | `marked` for parsing and DOMPurify for sanitizing | The same general approach as GitHub Desktop; comments remain Markdown and are rendered safely. |
@@ -138,6 +138,8 @@ GitHub now provides native issue types, issue fields and issue statuses. Whereve
 - Hidden markers remain only where GitHub has no native equivalent: the typed comment structure.
 
 The application must read the available issue types, field definitions, field options and statuses from GitHub at runtime. It must not hard-code a list that can be customized in GitHub. Missing required fields or unavailable preview features are shown as actionable issues, not replaced by local values.
+
+The runtime probe uses repository-scoped REST endpoints for issue types and issue statuses (named planning statuses in the API), and the repository's GraphQL `issueFields` connection with GitHub's issue-fields feature headers for field definitions. These calls use REST API version `2026-03-10` and stay within the `repo` OAuth scope.
 
 The final list of mandatory and optional values, and the rules that connect statuses to closing an issue, will be settled in the detail session. The principle is already fixed: values come from GitHub.
 
@@ -272,7 +274,8 @@ The application follows the GitHub Desktop visual language: a compact top toolba
 
 ### 7.2 Layout and behavior
 
-- **Top bar:** product mark, active repository, signed-in account, refresh and settings.
+- **Main menu:** a GitHub menu with sign-in, sign-out, repository selection, and the Native metadata probe window, alongside the standard platform menus.
+- **Top bar:** product mark, active repository with a private/public lock indicator, signed-in account, refresh and settings. The repository control opens a repository selection dialog.
 - **Task list:** search, status and type filters, and the New Task action. Each entry shows `#number`, title, type and status.
 - **Task header:** issue number, title, and GitHub-native Type, Effort, Priority and Status, with an Edit metadata action.
 - **Typed blocks:** always shown in the README order: Description, Proposal, Implementation, Resolution, Unit Tests, Integration Tests, Problems. Missing optional blocks show an Add action; missing required blocks show a Required notice. Each existing block has one Edit action.
@@ -338,7 +341,7 @@ The order is risk-first: authentication, GitHub's native issue features and the 
 |---|---|---|
 | 0 — Skeleton | Create the Electron Forge + TypeScript + React solution; set strict TypeScript, linting, test projects and packaging configuration; replace the .NET-focused ignore rules with Node/Electron rules. | The empty Electron shell starts on the development machine and `npm test` runs. |
 | 0.5 — Unit-test runner | Build a standalone Electron test-runner application with its own results window, packaged executable and headless CLI mode. F5 inside the runner executes the unit-test suite and displays pass/fail results. It must not require VS Code or an external test UI. | The packaged runner opens without VS Code; F5 runs the unit tests and shows their results on screen; CLI mode reports results and returns the correct exit status. |
-| 1 — Authentication and GitHub probe | Use the registered OAuth App for device flow; implement login, `safeStorage` token protection, refresh-token renewal and sign-out; probe the account's native issue types, issue fields and issue statuses; build a minimal window that lists current issues/comments. | A real GitHub account signs in and current comments are visible; the native metadata capabilities are confirmed. |
+| 1 — Authentication and GitHub probe | Use the registered OAuth App for device flow; implement login, `safeStorage` token protection, refresh-token renewal and sign-out; probe the selected repository's native issue types, issue fields and issue statuses; build a minimal window that lists current issues/comments. | A real GitHub account signs in and current comments are visible; the native metadata capabilities are confirmed. |
 | 2 — Local cache | Add `node:sqlite`, versioned schema migrations, cache entities and the initial synchronization service. | Cached issues/comments survive a restart; clearing the cache is safe; no secret is present in the database. |
 | 3 — Main Task UI and typed comments | Build the GitHub Desktop-like shell, Task list, Task screen, block order, Markdown editor/preview, plain comments and canonical block editing. | All block types can be managed through the UI; GitHub round-trips and ordering tests pass. |
 | 4 — Native metadata and status | New Task dialog, issue creation, mandatory Type/Effort/Priority from GitHub, native status transitions, guards and imported-issue handling. | A Task can be created and closed only under the agreed GitHub-native rules. |
@@ -378,7 +381,7 @@ Playwright drives the Electron application on each target platform. It covers si
 
 ### Acceptance scenarios
 
-1. Sign in, select the repository and display the comments of an existing issue.
+1. Sign in, select the repository from the top-bar repository dialog and display the comments of an existing issue. Confirm that the top bar shows the repository and its private/public lock.
 2. Create a Task with GitHub-native Type, Effort and Priority and a Description.
 3. Read the native metadata back from GitHub and confirm that clearing the local cache does not lose it.
 4. Try to close a Task with a missing required block; confirm that the action is blocked with an explanation.
@@ -387,7 +390,7 @@ Playwright drives the Electron application on each target platform. It covers si
 7. Add a plain comment from GitHub and from the application; confirm both appear in chronological order.
 8. Copy an AI brief, import a valid response, reject a malformed one and accept only selected blocks.
 9. Disconnect the network and confirm cached content is readable while writes are disabled.
-10. Close and reopen the application; confirm cache and metadata persist.
+10. Close and reopen the application; confirm the last selected repository opens automatically and that cache and metadata persist.
 11. Run the smoke flow on Windows, macOS and Linux.
 12. Switch between the **System**, **Light** and **Dark** theme preferences; confirm that **System** follows an operating-system appearance change and that the chosen preference persists after a restart.
 

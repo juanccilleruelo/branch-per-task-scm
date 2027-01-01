@@ -1,9 +1,11 @@
 import { spawn } from 'node:child_process';
 import { rmSync, writeFileSync } from 'node:fs';
+import { createConnection } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { DEBUG_PID_FILE } from './debug-pid-file.mjs';
+import { prepareElectronRuntime } from './electron-runtime.mjs';
 
 const projectRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -22,6 +24,9 @@ const forgeCli = path.join(
 const debug = process.argv.includes('--debug');
 const runMode = process.argv.includes('--run');
 const recordProcessId = debug || runMode;
+const electronRuntimePath =
+  process.env.ELECTRON_OVERRIDE_DIST_PATH ||
+  prepareElectronRuntime(projectRoot);
 
 const forgeArgs = [forgeCli, 'start'];
 
@@ -46,6 +51,9 @@ if (debug) {
 
 const child = spawn(process.execPath, forgeArgs, {
   cwd: projectRoot,
+  env: electronRuntimePath
+    ? { ...process.env, ELECTRON_OVERRIDE_DIST_PATH: electronRuntimePath }
+    : process.env,
   stdio: debug ? ['ignore', 'pipe', 'pipe'] : 'inherit',
   detached: recordProcessId && process.platform !== 'win32',
 });
@@ -65,11 +73,27 @@ if (recordProcessId && process.platform !== 'win32') {
   process.on('SIGTERM', stop);
 }
 
+let inspectorPoll = null;
+
 if (debug) {
   let readyStarted = false;
   let recentOutput = '';
   const readyPattern =
     /Debugger listening on ws:\/\/(?:127\.0\.0\.1|\[::1\]):9229\//;
+
+  const signalReady = () => {
+    if (readyStarted) {
+      return;
+    }
+
+    readyStarted = true;
+    process.stdout.write('BPT_DEBUG_READY\n');
+
+    if (inspectorPoll) {
+      clearInterval(inspectorPoll);
+      inspectorPoll = null;
+    }
+  };
 
   const forwardOutput = (chunk, output) => {
     output.write(chunk);
@@ -81,13 +105,30 @@ if (debug) {
     recentOutput = (recentOutput + chunk.toString()).slice(-500);
 
     if (readyPattern.test(recentOutput)) {
-      readyStarted = true;
-      process.stdout.write('BPT_DEBUG_READY\n');
+      signalReady();
     }
   };
 
   child.stdout?.on('data', (chunk) => forwardOutput(chunk, process.stdout));
   child.stderr?.on('data', (chunk) => forwardOutput(chunk, process.stderr));
+
+  const pollInspector = () => {
+    const socket = createConnection({ host: '127.0.0.1', port: 9229 });
+
+    socket.once('connect', () => {
+      socket.destroy();
+      signalReady();
+    });
+    socket.once('error', () => {
+      socket.destroy();
+    });
+    socket.setTimeout(500, () => {
+      socket.destroy();
+    });
+  };
+
+  inspectorPoll = setInterval(pollInspector, 250);
+  pollInspector();
 }
 
 child.on('error', (error) => {
@@ -96,6 +137,11 @@ child.on('error', (error) => {
 });
 
 child.on('exit', (code, signal) => {
+  if (inspectorPoll) {
+    clearInterval(inspectorPoll);
+    inspectorPoll = null;
+  }
+
   if (recordProcessId) {
     rmSync(DEBUG_PID_FILE, { force: true });
   }
