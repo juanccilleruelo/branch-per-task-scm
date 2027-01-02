@@ -1403,3 +1403,138 @@ body {
   border: 0;
   border-top: 1px solid var(--border);
 }
+
+.task-list-actions {
+  padding: 10px 10px 0;
+}
+
+.task-create-button {
+  width: 100%;
+}
+
+.task-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.task-header-actions .issue-badges {
+  margin-top: 0;
+}
+
+.task-metadata-warning {
+  margin-bottom: 18px;
+}
+
+.task-form-dialog {
+  width: min(900px, 100%);
+}
+
+.task-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+  margin: 14px 0 16px;
+}
+
+.task-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.task-form-field-wide {
+  grid-column: 1 / -1;
+}
+
+.task-form-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.task-form-required {
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.task-form-required.required-to-close {
+  color: #9a6700;
+}
+
+.task-form-field input,
+.task-form-field select {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.task-form-field input:focus,
+.task-form-field select:focus {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.task-form-field input:disabled,
+.task-form-field select:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.task-form-description {
+  margin-top: 4px;
+}
+
+.task-form-description-heading {
+  margin-bottom: 8px;
+}
+
+.task-form-description .task-editor-grid {
+  margin-top: 0;
+}
+
+.task-form-textarea {
+  min-height: 220px;
+}
+
+.task-form-description .task-editor-preview {
+  min-height: 220px;
+}
+
+.task-form-hint {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.task-form-field .task-form-hint {
+  margin-top: 0;
+}
+
+.task-form-issues {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.task-form-issues li + li {
+  margin-top: 4px;
+}

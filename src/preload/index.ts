@@ -7,6 +7,10 @@ import type {
 } from '../shared/appShell';
 import type { BptBridge } from '../shared/bridge';
 import type { AuthState } from '../shared/githubAuth';
+import type {
+  GitHubTaskCreateInput,
+  GitHubTaskMetadataInput,
+} from '../shared/githubRepository';
 import type { TaskContentKind } from '../shared/taskContent';
 
 const bptBridge: BptBridge = Object.freeze({
@@ -68,6 +72,24 @@ const bptBridge: BptBridge = Object.freeze({
         kind,
         name,
         owner,
+      }),
+    createTask: (owner: string, name: string, input: GitHubTaskCreateInput) =>
+      ipcRenderer.invoke('github-data:create-task', {
+        owner,
+        name,
+        ...input,
+      }),
+    saveTaskMetadata: (
+      owner: string,
+      name: string,
+      issueNumber: number,
+      input: GitHubTaskMetadataInput,
+    ) =>
+      ipcRenderer.invoke('github-data:save-task-metadata', {
+        owner,
+        name,
+        issueNumber,
+        ...input,
       }),
   },
   settings: {

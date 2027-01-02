@@ -2,19 +2,23 @@ import type {
   GitHubCapabilityResult,
   GitHubComment,
   GitHubIssue,
+  GitHubIssueCreatePayload,
   GitHubIssueField,
+  GitHubIssueFieldValueInput,
+  GitHubIssueMetadataPayload,
   GitHubIssueStatus,
   GitHubIssueType,
   GitHubRepository,
   GitHubRepositoryCapabilities,
   GitHubRepositoryOverview,
 } from '../../shared/githubRepository';
-import { toGitHubApiError } from './apiError';
+import { GitHubApiError, toGitHubApiError } from './apiError';
 import type { GitHubRequestClient } from './octokitRequestClient';
 import {
   mapComments,
   mapIssueFields,
   mapIssues,
+  mapIssueFieldValueInputs,
   mapIssueStatuses,
   mapIssueTypes,
   mapRepositories,
@@ -76,6 +80,16 @@ const ISSUE_FIELDS_QUERY = `
   }
 `;
 
+function parseIssueResponse(data: unknown, errorMessage: string): GitHubIssue {
+  const issues = mapIssues([data]);
+  const issue = issues[0];
+  if (!issue) {
+    throw new GitHubApiError('invalid_response', errorMessage);
+  }
+
+  return issue;
+}
+
 export class GitHubRepositoryGateway {
   constructor(private readonly options: GitHubRepositoryGatewayOptions) {}
 
@@ -136,6 +150,125 @@ export class GitHubRepositoryGateway {
     } catch (error) {
       throw toGitHubApiError(error, 'Could not load comments for this issue.');
     }
+  }
+
+  async createIssue(
+    owner: string,
+    name: string,
+    payload: GitHubIssueCreatePayload,
+  ): Promise<GitHubIssue> {
+    const accessToken = await this.options.getAccessToken();
+
+    try {
+      const data = await this.options.client.request(
+        accessToken,
+        'POST /repos/{owner}/{repo}/issues',
+        {
+          owner,
+          repo: name,
+          title: payload.title,
+          body: payload.body,
+          type: payload.type,
+          status: payload.status,
+          issue_field_values: payload.issueFieldValues.map((fieldValue) => ({
+            field_id: fieldValue.fieldId,
+            value: fieldValue.value,
+          })),
+        },
+      );
+
+      return parseIssueResponse(
+        data,
+        'GitHub did not return the created Task.',
+      );
+    } catch (error) {
+      throw toGitHubApiError(error, 'Could not create the Task.');
+    }
+  }
+
+  async updateIssueMetadata(
+    owner: string,
+    name: string,
+    issueNumber: number,
+    payload: GitHubIssueMetadataPayload,
+  ): Promise<GitHubIssue> {
+    const accessToken = await this.options.getAccessToken();
+
+    try {
+      const existingFields = await this.loadIssueFieldValues(
+        accessToken,
+        owner,
+        name,
+        issueNumber,
+      );
+      const mergedFields = new Map<number, GitHubIssueFieldValueInput['value']>(
+        existingFields.map((fieldValue) => [
+          fieldValue.fieldId,
+          fieldValue.value,
+        ]),
+      );
+      for (const fieldValue of payload.issueFieldValues) {
+        mergedFields.set(fieldValue.fieldId, fieldValue.value);
+      }
+
+      const parameters: Record<string, unknown> = {
+        owner,
+        repo: name,
+        issue_number: issueNumber,
+        title: payload.title,
+        type: payload.type,
+        issue_field_values: [...mergedFields.entries()]
+          .sort(([left], [right]) => left - right)
+          .map(([fieldId, value]) => ({
+            field_id: fieldId,
+            value,
+          })),
+      };
+
+      if (payload.status !== undefined) {
+        parameters.status = payload.status;
+      }
+
+      if (
+        payload.duplicateIssueId !== undefined &&
+        payload.duplicateIssueId !== null
+      ) {
+        parameters.duplicate_issue_id = payload.duplicateIssueId;
+      }
+
+      const data = await this.options.client.request(
+        accessToken,
+        'PATCH /repos/{owner}/{repo}/issues/{issue_number}',
+        parameters,
+      );
+
+      return parseIssueResponse(
+        data,
+        'GitHub did not return the updated Task.',
+      );
+    } catch (error) {
+      throw toGitHubApiError(error, 'Could not update the Task metadata.');
+    }
+  }
+
+  private async loadIssueFieldValues(
+    accessToken: string,
+    owner: string,
+    name: string,
+    issueNumber: number,
+  ): Promise<GitHubIssueFieldValueInput[]> {
+    const data = await this.options.client.request(
+      accessToken,
+      'GET /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values',
+      {
+        owner,
+        repo: name,
+        issue_number: issueNumber,
+        per_page: 100,
+      },
+    );
+
+    return mapIssueFieldValueInputs(data);
   }
 
   async updateIssueBody(

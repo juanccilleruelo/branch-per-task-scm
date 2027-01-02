@@ -4,6 +4,7 @@ import type {
   GitHubIssueField,
   GitHubIssueFieldOption,
   GitHubIssueFieldValue,
+  GitHubIssueFieldValueInput,
   GitHubIssueStatus,
   GitHubIssueType,
   GitHubRepository,
@@ -269,6 +270,64 @@ function mapIssueFieldValue(
     dataType: requireString(fieldValue.data_type, kind),
     displayValue: singleSelect ?? (multiSelect || scalarValue),
   };
+}
+
+export function mapIssueFieldValueInputs(
+  data: unknown,
+): GitHubIssueFieldValueInput[] {
+  return requireArray(data, 'issue-field-value').map((entry, index) => {
+    const kind = `issue-field-value (item ${index})`;
+    const fieldValue = requireRecord(entry, kind);
+    const fieldId = requireNumber(fieldValue.issue_field_id, kind);
+    const dataType = (optionalString(fieldValue.data_type) ?? '').toLowerCase();
+    const rawValue = fieldValue.value;
+    let value: string | number | string[] | null = null;
+
+    if (dataType === 'single_select') {
+      value = isRecord(fieldValue.single_select_option)
+        ? optionalString(fieldValue.single_select_option.name)
+        : typeof rawValue === 'string'
+          ? rawValue
+          : null;
+    } else if (dataType === 'multi_select') {
+      if (Array.isArray(fieldValue.multi_select_options)) {
+        value = fieldValue.multi_select_options.map((option, optionIndex) =>
+          requireString(
+            requireRecord(
+              option,
+              `issue-field-value (item ${index}) option ${optionIndex}`,
+            ).name,
+            `issue-field-value (item ${index}) option ${optionIndex}`,
+          ),
+        );
+      } else if (
+        Array.isArray(rawValue) &&
+        rawValue.every((item) => typeof item === 'string')
+      ) {
+        value = rawValue;
+      }
+    } else if (dataType === 'number') {
+      if (typeof rawValue === 'number') {
+        value = rawValue;
+      } else if (typeof rawValue === 'string' && rawValue.trim().length > 0) {
+        const parsed = Number(rawValue);
+        value = Number.isFinite(parsed) ? parsed : null;
+      }
+    } else if (dataType === 'text' || dataType === 'date') {
+      value = typeof rawValue === 'string' ? rawValue : null;
+    } else if (typeof rawValue === 'string' || typeof rawValue === 'number') {
+      value = rawValue;
+    }
+
+    if (value === null) {
+      throw new GitHubApiError(
+        'invalid_response',
+        `GitHub returned an unexpected ${kind} response.`,
+      );
+    }
+
+    return { fieldId, value };
+  });
 }
 
 export function mapComments(data: unknown): GitHubComment[] {

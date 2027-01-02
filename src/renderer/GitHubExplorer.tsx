@@ -5,7 +5,9 @@ import type {
   GitHubIssue,
   GitHubRepository,
   GitHubRepositoryOverview,
+  GitHubTaskCreateInput,
   GitHubTaskComment,
+  GitHubTaskMetadataInput,
 } from '../shared/githubRepository';
 import { TASK_BLOCK_DEFINITIONS } from '../shared/taskContent';
 import {
@@ -15,6 +17,7 @@ import {
 import { FlashMessage } from './FlashMessage';
 import { RepositoryPickerDialog } from './RepositoryPickerDialog';
 import { TaskEditorDialog } from './TaskEditorDialog';
+import { TaskFormDialog, type TaskFormValues } from './TaskFormDialog';
 import { TaskScreen } from './TaskScreen';
 import { titleCase } from './formatting';
 import { resolveInitialRepository } from './repositorySelection';
@@ -26,7 +29,9 @@ interface GitHubExplorerProps {
 }
 
 interface IssueListProps {
+  createDisabled: boolean;
   issues: GitHubIssue[];
+  onCreateTask: () => void;
   selectedIssueNumber: number | null;
   onSelectIssue: (issueNumber: number) => void;
 }
@@ -60,7 +65,9 @@ function requestFailure(error: unknown): string {
 }
 
 function IssueList({
+  createDisabled,
   issues,
+  onCreateTask,
   selectedIssueNumber,
   onSelectIssue,
 }: IssueListProps) {
@@ -101,6 +108,17 @@ function IssueList({
             : `${filteredIssues.length} of ${issues.length}`}
         </span>
       </header>
+
+      <div className="task-list-actions">
+        <button
+          className="button button-primary task-create-button"
+          disabled={createDisabled}
+          onClick={onCreateTask}
+          type="button"
+        >
+          New Task
+        </button>
+      </div>
 
       {issues.length > 0 ? (
         <div className="task-filters">
@@ -207,6 +225,9 @@ export function GitHubExplorer({
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [commentsRequest, setCommentsRequest] = useState(0);
   const [editor, setEditor] = useState<TaskEditorState | null>(null);
+  const [taskFormMode, setTaskFormMode] = useState<'create' | 'edit' | null>(
+    null,
+  );
 
   const repositories =
     repositoriesResult?.status === 'ok' ? repositoriesResult.data : [];
@@ -288,6 +309,7 @@ export function GitHubExplorer({
     ) {
       setSelectedRepository(null);
       setSelectedIssueNumber(null);
+      setTaskFormMode(null);
     }
   }, [repositoriesResult, selectedRepository]);
 
@@ -413,6 +435,7 @@ export function GitHubExplorer({
     setSelectedRepository(repository);
     setSelectedIssueNumber(null);
     setEditor(null);
+    setTaskFormMode(null);
     setOverviewResult(null);
     setOverviewLoading(true);
     setCommentsResult(null);
@@ -434,6 +457,7 @@ export function GitHubExplorer({
   const handleReloadRepository = () => {
     setSelectedIssueNumber(null);
     setEditor(null);
+    setTaskFormMode(null);
     setCommentsResult(null);
     setOverviewResult(null);
     setOverviewLoading(true);
@@ -527,6 +551,71 @@ export function GitHubExplorer({
     return null;
   };
 
+  const handleTaskFormSubmit = async (
+    values: TaskFormValues,
+  ): Promise<string | null> => {
+    if (!selectedRepository) {
+      return 'No repository is selected.';
+    }
+
+    if (taskFormMode === 'create') {
+      const input: GitHubTaskCreateInput = {
+        description: values.description,
+        effort: values.effort,
+        priority: values.priority,
+        status: values.status,
+        title: values.title,
+        type: values.type,
+      };
+      const result = await window.bpt.data.createTask(
+        selectedRepository.owner,
+        selectedRepository.name,
+        input,
+      );
+      if (result.status === 'error') {
+        return result.error;
+      }
+
+      setOverviewResult({
+        status: 'ok',
+        data: result.data.overview,
+        source: result.source,
+      });
+      setSelectedIssueNumber(result.data.issueNumber);
+      setCommentsResult(null);
+      return null;
+    }
+
+    if (taskFormMode === 'edit') {
+      if (!selectedIssue) {
+        return 'No Task is selected.';
+      }
+
+      const input: GitHubTaskMetadataInput = {
+        duplicateIssueId: values.duplicateIssueId,
+        effort: values.effort,
+        priority: values.priority,
+        status: values.status,
+        title: values.title,
+        type: values.type,
+      };
+      const result = await window.bpt.data.saveTaskMetadata(
+        selectedRepository.owner,
+        selectedRepository.name,
+        selectedIssue.number,
+        input,
+      );
+      if (result.status === 'error') {
+        return result.error;
+      }
+
+      setOverviewResult(result);
+      return null;
+    }
+
+    return 'No Task form is open.';
+  };
+
   const repositoriesError =
     repositoriesResult?.status === 'error' ? repositoriesResult.error : null;
   const overviewError =
@@ -536,6 +625,17 @@ export function GitHubExplorer({
       repositoriesResult.source === 'cache') ||
     (overviewResult?.status === 'ok' && overviewResult.source === 'cache') ||
     (commentsResult?.status === 'ok' && commentsResult.source === 'cache');
+  const metadataComments =
+    !commentsLoading && commentsResult?.status === 'ok'
+      ? commentsResult.data
+      : null;
+  const metadataCommentsUnavailableMessage = metadataComments
+    ? null
+    : commentsLoading
+      ? 'Task blocks are still loading. Wait for them to load before moving this Task to a closing status.'
+      : commentsResult?.status === 'error'
+        ? 'Task blocks could not be loaded, so this Task cannot be moved to a closing status yet.'
+        : 'Task blocks are not available, so this Task cannot be moved to a closing status yet.';
 
   return (
     <div className="explorer">
@@ -622,7 +722,11 @@ export function GitHubExplorer({
         <>
           <div className="explorer-grid">
             <IssueList
+              createDisabled={usingCachedData}
               issues={overview.issues}
+              onCreateTask={() => {
+                setTaskFormMode('create');
+              }}
               selectedIssueNumber={selectedIssueNumber}
               onSelectIssue={setSelectedIssueNumber}
             />
@@ -638,6 +742,9 @@ export function GitHubExplorer({
                 onEditBlock={openBlockEditor}
                 onEditComment={openCommentEditor}
                 onEditDescription={openDescriptionEditor}
+                onEditMetadata={() => {
+                  setTaskFormMode('edit');
+                }}
                 onRetryComments={handleRetryComments}
               />
             ) : (
@@ -672,6 +779,36 @@ export function GitHubExplorer({
           }}
           onSave={handleEditorSave}
           title={editor.title}
+        />
+      ) : null}
+
+      {overview && taskFormMode === 'create' ? (
+        <TaskFormDialog
+          capabilities={overview.capabilities}
+          comments={null}
+          commentsUnavailableMessage={null}
+          issue={null}
+          issues={overview.issues}
+          mode="create"
+          onClose={() => {
+            setTaskFormMode(null);
+          }}
+          onSubmit={handleTaskFormSubmit}
+        />
+      ) : null}
+
+      {overview && taskFormMode === 'edit' && selectedIssue ? (
+        <TaskFormDialog
+          capabilities={overview.capabilities}
+          comments={metadataComments}
+          commentsUnavailableMessage={metadataCommentsUnavailableMessage}
+          issue={selectedIssue}
+          issues={overview.issues}
+          mode="edit"
+          onClose={() => {
+            setTaskFormMode(null);
+          }}
+          onSubmit={handleTaskFormSubmit}
         />
       ) : null}
     </div>

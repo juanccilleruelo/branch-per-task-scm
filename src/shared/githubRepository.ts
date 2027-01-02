@@ -106,6 +106,50 @@ export type GitHubDataResult<T> =
   | { status: 'ok'; data: T; source?: GitHubDataSource }
   | { status: 'error'; error: string };
 
+export interface GitHubIssueFieldValueInput {
+  fieldId: number;
+  value: string | number | string[];
+}
+
+export interface GitHubIssueCreatePayload {
+  body: string;
+  issueFieldValues: GitHubIssueFieldValueInput[];
+  status: string;
+  title: string;
+  type: string;
+}
+
+export interface GitHubIssueMetadataPayload {
+  duplicateIssueId?: number | null;
+  issueFieldValues: GitHubIssueFieldValueInput[];
+  status?: string;
+  title: string;
+  type: string;
+}
+
+export interface GitHubTaskCreateInput {
+  description: string;
+  effort: string;
+  priority: string;
+  status: string;
+  title: string;
+  type: string;
+}
+
+export interface GitHubTaskMetadataInput {
+  duplicateIssueId?: number | null;
+  effort: string;
+  priority: string;
+  status: string;
+  title: string;
+  type: string;
+}
+
+export interface GitHubTaskCreationResult {
+  issueNumber: number;
+  overview: GitHubRepositoryOverview;
+}
+
 export interface GitHubDataBridge {
   listRepositories(): Promise<GitHubDataResult<GitHubRepository[]>>;
   loadRepository(
@@ -131,4 +175,15 @@ export interface GitHubDataBridge {
     kind: TaskContentKind,
     content: string,
   ): Promise<GitHubDataResult<GitHubTaskComment[]>>;
+  createTask(
+    owner: string,
+    name: string,
+    input: GitHubTaskCreateInput,
+  ): Promise<GitHubDataResult<GitHubTaskCreationResult>>;
+  saveTaskMetadata(
+    owner: string,
+    name: string,
+    issueNumber: number,
+    input: GitHubTaskMetadataInput,
+  ): Promise<GitHubDataResult<GitHubRepositoryOverview>>;
 }

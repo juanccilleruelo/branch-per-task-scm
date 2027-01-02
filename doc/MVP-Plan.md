@@ -141,7 +141,7 @@ The application must read the available issue types, field definitions, field op
 
 The runtime probe uses repository-scoped REST endpoints for issue types and issue statuses (named planning statuses in the API), and the repository's GraphQL `issueFields` connection with GitHub's issue-fields feature headers for field definitions. These calls use REST API version `2026-03-10` and stay within the `repo` OAuth scope.
 
-The final list of mandatory and optional values, and the rules that connect statuses to closing an issue, will be settled in the detail session. The principle is already fixed: values come from GitHub.
+Type, Effort, and Priority are mandatory metadata for Task creation and metadata edits. New Tasks must also select an explicit open Status. Imported issues missing mandatory metadata are marked incomplete and cannot reach a closing status until the values are filled. The values themselves always come from GitHub.
 
 If the project needs workflow states beyond GitHub's fixed status catalog, they must be represented by another GitHub-native construct, such as a custom single-select issue field, and documented as a deliberate deviation. A local status is never an option.
 
@@ -198,6 +198,7 @@ Initial cached entities:
 - Opening a Task fetches the issue and all its comments. Comments are paginated.
 - GitHub writes happen before local cache updates. If the remote write fails, the local cache is not advanced and the error is shown.
 - Type, Effort, Priority and status are written through their native GitHub mechanisms before the cache is updated.
+- GitHub's issue update replaces the complete issue-field value set. Before saving metadata, the application reads the current values and merges Priority and Effort into that set so unrelated fields, such as dates, are preserved.
 - Offline mode is read-only. A clear banner explains that writes require connectivity; whenever cached data is shown because GitHub could not be reached, the application labels it as cached.
 - Before saving a typed block, the application re-fetches the target issue or comment. If its `updated_at` differs from the cached value, the save is blocked and the user chooses between reloading or overwriting.
 - The canonical comment for a type is the one carrying a valid marker. If several markers of the same type exist, the block is shown as ambiguous and cannot be edited until the user resolves it.
@@ -239,9 +240,9 @@ The application enforces GitHub-native values:
 | Priority | Issue field `Priority` |
 | State | Issue status |
 
-The available values are the ones defined in GitHub. The detail session will decide which existing values the application mandates and how the application maps closing rules to GitHub statuses. No silent local defaults are applied.
+The available values are the ones defined in GitHub. Type, Effort, and Priority are mandatory; new Tasks must also choose an explicit open Status. Imported issues missing mandatory metadata are marked incomplete and cannot move to a closing status until it is filled. No silent local defaults are applied.
 
-The README rule remains: a Task cannot be closed until Description, Implementation and Integration Tests are present. How `Done`, `Not planned`, `Duplicate` and any other closing status interact with that rule is part of the detail session. Unit Tests are recommended but not blocking, and Resolution is optional.
+Moving an open Task to `Done`, `Not planned`, or `Duplicate` requires Description, Implementation, and Integration Tests. `Duplicate` additionally requires selecting another Task from the current repository. Unit Tests are recommended but not blocking; Resolution and Proposal are optional. Metadata edits on an already closed Task do not repeat the required-block check.
 
 `Draft` and the other status values in this plan are the current GitHub names; they are not a second local state model.
 
@@ -426,13 +427,13 @@ Results are recorded in a short report and translated into a prioritized backlog
 | UI implementation | Our own React components and styles, inspired by GitHub Desktop; no copied GitHub Desktop source or assets. |
 | GitHub login | OAuth Device Flow with OS-protected access and refresh tokens; scope `repo` for public and private repositories; no client secret embedded. |
 | Task metadata | GitHub-native issue types, issue fields and issue statuses; no local source of truth. |
+| Task creation and closing | New Tasks require Title, Type, Effort, Priority, and an explicit open Status; editing metadata requires Title, Type, Effort, Priority, and Status. Imported issues missing mandatory metadata are marked incomplete. Moving an open Task to Done, Not planned, or Duplicate requires the mandatory metadata and the required blocks (Description, Implementation, Integration Tests). Duplicate also requires selecting another Task from the current repository. Metadata edits on an already closed Task do not repeat the required-block check. |
 | Issue statuses | GitHub's fixed catalog; custom native statuses are not available. |
 | Local data | Only the OAuth access and refresh tokens, minimal settings and a disposable SQLite cache; any change must be documented in this plan. |
 | AI | Handoff for the MVP; direct communication and local repository work are the planned evolution. |
 
 ### Details still to settle
 
-- Which issue types, issue field definitions and issue statuses the application mandates, and the closing rules attached to each status. This is the detail session requested for point 5.
 - Whether GitHub's fixed issue status catalog covers the workflow; if not, which GitHub-native field would represent extra states and how the deviation is documented.
 - Packaging formats and code signing/notarization requirements per operating system.
 - Whether the GitHub issue status preview must be enabled on the account before implementation.

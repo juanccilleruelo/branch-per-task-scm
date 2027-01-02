@@ -7,7 +7,11 @@ import type { GitHubRepositoryGateway } from '../../src/main/github/repositoryGa
 import type {
   GitHubComment,
   GitHubIssue,
+  GitHubIssueField,
+  GitHubIssueStatus,
+  GitHubIssueType,
   GitHubRepository,
+  GitHubRepositoryCapabilities,
   GitHubRepositoryOverview,
   GitHubTaskComment,
 } from '../../src/shared/githubRepository';
@@ -78,6 +82,165 @@ const TASK_COMMENTS: GitHubTaskComment[] = [
   },
 ];
 
+const TASK_TYPE: GitHubIssueType = {
+  id: 1,
+  nodeId: 'IT_1',
+  name: 'Task',
+  description: null,
+  color: null,
+  isEnabled: true,
+};
+
+const STATUS_BACKLOG: GitHubIssueStatus = {
+  id: 2,
+  name: 'Backlog',
+  category: 'backlog',
+};
+const STATUS_IN_PROGRESS: GitHubIssueStatus = {
+  id: 4,
+  name: 'In progress',
+  category: 'started',
+};
+const STATUS_DONE: GitHubIssueStatus = {
+  id: 5,
+  name: 'Done',
+  category: 'completed',
+};
+const STATUS_NOT_PLANNED: GitHubIssueStatus = {
+  id: 6,
+  name: 'Not planned',
+  category: 'not_planned',
+};
+const STATUS_DUPLICATE: GitHubIssueStatus = {
+  id: 7,
+  name: 'Duplicate',
+  category: 'duplicate',
+};
+
+const EFFORT_FIELD: GitHubIssueField = {
+  nodeId: 'IFSS_EFFORT',
+  databaseId: 7,
+  name: 'Effort',
+  description: null,
+  dataType: 'single_select',
+  visibility: 'all',
+  options: [
+    {
+      id: 'EFFORT_MEDIUM',
+      name: 'Medium',
+      description: null,
+      color: 'yellow',
+      priority: 2,
+    },
+    {
+      id: 'EFFORT_LOW',
+      name: 'Low',
+      description: null,
+      color: 'green',
+      priority: 3,
+    },
+  ],
+};
+
+const PRIORITY_FIELD: GitHubIssueField = {
+  nodeId: 'IFSS_PRIORITY',
+  databaseId: 8,
+  name: 'Priority',
+  description: null,
+  dataType: 'single_select',
+  visibility: 'all',
+  options: [
+    {
+      id: 'PRIORITY_HIGH',
+      name: 'High',
+      description: null,
+      color: 'red',
+      priority: 1,
+    },
+    {
+      id: 'PRIORITY_LOW',
+      name: 'Low',
+      description: null,
+      color: 'gray',
+      priority: 2,
+    },
+  ],
+};
+
+const RICH_CAPABILITIES: GitHubRepositoryCapabilities = {
+  issueTypes: { status: 'available', items: [TASK_TYPE] },
+  issueFields: {
+    status: 'available',
+    items: [EFFORT_FIELD, PRIORITY_FIELD],
+  },
+  issueStatuses: {
+    status: 'available',
+    items: [
+      STATUS_BACKLOG,
+      STATUS_IN_PROGRESS,
+      STATUS_DONE,
+      STATUS_NOT_PLANNED,
+      STATUS_DUPLICATE,
+    ],
+  },
+};
+
+const RICH_ISSUE: GitHubIssue = {
+  ...ISSUE,
+  status: STATUS_BACKLOG,
+  issueType: TASK_TYPE,
+  commentsCount: 0,
+  fieldValues: [
+    {
+      fieldId: 7,
+      fieldName: 'Effort',
+      dataType: 'single_select',
+      displayValue: 'Medium',
+    },
+    {
+      fieldId: 8,
+      fieldName: 'Priority',
+      dataType: 'single_select',
+      displayValue: 'High',
+    },
+  ],
+};
+
+const RICH_OVERVIEW: GitHubRepositoryOverview = {
+  capabilities: RICH_CAPABILITIES,
+  issues: [RICH_ISSUE],
+};
+
+const DUPLICATE_TARGET: GitHubIssue = {
+  ...RICH_ISSUE,
+  id: 1002,
+  number: 43,
+  title: 'Existing Task',
+  fieldValues: [],
+};
+
+function rawComment(id: number, body: string): GitHubComment {
+  return {
+    id,
+    authorLogin: 'alice',
+    body,
+    createdAt: '2026-12-28T10:00:00.000Z',
+    updatedAt: '2026-12-28T10:00:00.000Z',
+    htmlUrl: `https://github.com/octo/repo/issues/42#issuecomment-${id}`,
+  };
+}
+
+const READY_COMMENTS: GitHubComment[] = [
+  rawComment(
+    3001,
+    formatTaskCommentBody('implementation', 'Implementation notes.'),
+  ),
+  rawComment(
+    3002,
+    formatTaskCommentBody('integration_tests', 'Integration notes.'),
+  ),
+];
+
 const UPDATED_DESCRIPTION = 'The updated description.';
 const UPDATED_ISSUE: GitHubIssue = {
   ...ISSUE,
@@ -120,6 +283,9 @@ function createGateway() {
     updateIssueBody: vi.fn<GitHubRepositoryGateway['updateIssueBody']>(),
     createComment: vi.fn<GitHubRepositoryGateway['createComment']>(),
     updateComment: vi.fn<GitHubRepositoryGateway['updateComment']>(),
+    createIssue: vi.fn<GitHubRepositoryGateway['createIssue']>(),
+    updateIssueMetadata:
+      vi.fn<GitHubRepositoryGateway['updateIssueMetadata']>(),
   };
 }
 
@@ -345,5 +511,419 @@ describe('GitHub data service', () => {
         'Could not reach GitHub. Check your network connection and try again.',
     });
     expect(gateway.loadRepository).not.toHaveBeenCalled();
+  });
+
+  it('creates a Task and merges it into the live overview and cache', async () => {
+    const createdIssue: GitHubIssue = {
+      ...RICH_ISSUE,
+      id: 1003,
+      number: 44,
+      title: 'New Task',
+      body: 'New body.',
+      commentsCount: 0,
+      updatedAt: '2026-12-28T11:00:00.000Z',
+      htmlUrl: 'https://github.com/octo/repo/issues/44',
+    };
+    cache.writeRepositories([REPOSITORY]);
+    cache.writeRepositoryOverview('octo', 'repo', RICH_OVERVIEW);
+    gateway.loadRepository.mockResolvedValue(RICH_OVERVIEW);
+    gateway.createIssue.mockResolvedValue(createdIssue);
+
+    await expect(
+      service.createTask('octo', 'repo', {
+        description: 'New body.',
+        effort: 'Medium',
+        priority: 'High',
+        status: 'Backlog',
+        title: 'New Task',
+        type: 'Task',
+      }),
+    ).resolves.toEqual({
+      status: 'ok',
+      data: {
+        issueNumber: 44,
+        overview: {
+          capabilities: RICH_CAPABILITIES,
+          issues: [createdIssue, RICH_ISSUE],
+        },
+      },
+      source: 'live',
+    });
+    expect(gateway.createIssue).toHaveBeenCalledWith('octo', 'repo', {
+      body: 'New body.',
+      issueFieldValues: [
+        { fieldId: 7, value: 'Medium' },
+        { fieldId: 8, value: 'High' },
+      ],
+      status: 'Backlog',
+      title: 'New Task',
+      type: 'Task',
+    });
+    expect(cache.readRepositoryOverview('octo', 'repo')?.issues).toEqual([
+      createdIssue,
+      RICH_ISSUE,
+    ]);
+  });
+
+  it('refuses to create a Task with a closing status or invalid metadata', async () => {
+    gateway.loadRepository.mockResolvedValue(RICH_OVERVIEW);
+    const input = {
+      description: 'New body.',
+      effort: 'Medium',
+      priority: 'High',
+      status: 'Backlog',
+      title: 'New Task',
+      type: 'Task',
+    };
+
+    await expect(
+      service.createTask('octo', 'repo', { ...input, status: 'Done' }),
+    ).resolves.toEqual({
+      status: 'error',
+      error: 'A new Task must start in an open status.',
+    });
+    await expect(
+      service.createTask('octo', 'repo', { ...input, priority: 'Urgent' }),
+    ).resolves.toEqual({
+      status: 'error',
+      error:
+        'Select a valid Priority value from the GitHub issue fields for this repository.',
+    });
+    await expect(
+      service.createTask('octo', 'repo', { ...input, effort: 'Extreme' }),
+    ).resolves.toEqual({
+      status: 'error',
+      error:
+        'Select a valid Effort value from the GitHub issue fields for this repository.',
+    });
+    await expect(
+      service.createTask('octo', 'repo', { ...input, type: 'Unknown' }),
+    ).resolves.toEqual({
+      status: 'error',
+      error: 'Select an issue type that is available in this repository.',
+    });
+    await expect(
+      service.createTask('octo', 'repo', { ...input, title: '   ' }),
+    ).resolves.toEqual({
+      status: 'error',
+      error: 'A Task title is required.',
+    });
+    expect(gateway.createIssue).not.toHaveBeenCalled();
+  });
+
+  it('does not add a Task to the cache when GitHub creation fails', async () => {
+    cache.writeRepositories([REPOSITORY]);
+    cache.writeRepositoryOverview('octo', 'repo', RICH_OVERVIEW);
+    gateway.loadRepository.mockResolvedValue(RICH_OVERVIEW);
+    gateway.createIssue.mockRejectedValue(networkError());
+
+    await expect(
+      service.createTask('octo', 'repo', {
+        description: 'New body.',
+        effort: 'Medium',
+        priority: 'High',
+        status: 'Backlog',
+        title: 'New Task',
+        type: 'Task',
+      }),
+    ).resolves.toEqual({
+      status: 'error',
+      error:
+        'Could not reach GitHub. Check your network connection and try again.',
+    });
+    expect(gateway.createIssue).toHaveBeenCalledTimes(1);
+    expect(cache.readRepositoryOverview('octo', 'repo')).toEqual(RICH_OVERVIEW);
+  });
+
+  it('refuses metadata writes when native GitHub definitions are unavailable', async () => {
+    gateway.loadRepository.mockResolvedValue({
+      ...RICH_OVERVIEW,
+      capabilities: {
+        ...RICH_CAPABILITIES,
+        issueStatuses: {
+          status: 'unavailable',
+          message: 'Issue statuses are unavailable.',
+        },
+      },
+    });
+
+    await expect(
+      service.createTask('octo', 'repo', {
+        description: 'New body.',
+        effort: 'Medium',
+        priority: 'High',
+        status: 'Backlog',
+        title: 'New Task',
+        type: 'Task',
+      }),
+    ).resolves.toEqual({
+      status: 'error',
+      error: 'Issue statuses are unavailable.',
+    });
+    await expect(
+      service.saveTaskMetadata('octo', 'repo', 42, {
+        effort: 'Medium',
+        priority: 'High',
+        status: 'Backlog',
+        title: 'Fix the thing',
+        type: 'Task',
+      }),
+    ).resolves.toEqual({
+      status: 'error',
+      error: 'Issue statuses are unavailable.',
+    });
+    expect(gateway.createIssue).not.toHaveBeenCalled();
+    expect(gateway.updateIssueMetadata).not.toHaveBeenCalled();
+  });
+
+  it('updates Task metadata and status through GitHub and refreshes the overview', async () => {
+    const updatedIssue: GitHubIssue = {
+      ...RICH_ISSUE,
+      title: 'Updated Task',
+      status: STATUS_IN_PROGRESS,
+      fieldValues: [
+        {
+          fieldId: 7,
+          fieldName: 'Effort',
+          dataType: 'single_select',
+          displayValue: 'Low',
+        },
+        {
+          fieldId: 8,
+          fieldName: 'Priority',
+          dataType: 'single_select',
+          displayValue: 'High',
+        },
+      ],
+      updatedAt: '2026-12-28T11:00:00.000Z',
+    };
+    cache.writeRepositories([REPOSITORY]);
+    cache.writeRepositoryOverview('octo', 'repo', RICH_OVERVIEW);
+    gateway.loadRepository.mockResolvedValue(RICH_OVERVIEW);
+    gateway.updateIssueMetadata.mockResolvedValue(updatedIssue);
+
+    await expect(
+      service.saveTaskMetadata('octo', 'repo', 42, {
+        effort: 'Low',
+        priority: 'High',
+        status: 'In progress',
+        title: 'Updated Task',
+        type: 'Task',
+      }),
+    ).resolves.toEqual({
+      status: 'ok',
+      data: {
+        capabilities: RICH_CAPABILITIES,
+        issues: [updatedIssue],
+      },
+      source: 'live',
+    });
+    expect(gateway.updateIssueMetadata).toHaveBeenCalledWith(
+      'octo',
+      'repo',
+      42,
+      {
+        issueFieldValues: [
+          { fieldId: 7, value: 'Low' },
+          { fieldId: 8, value: 'High' },
+        ],
+        status: 'In progress',
+        title: 'Updated Task',
+        type: 'Task',
+      },
+    );
+    expect(cache.readRepositoryOverview('octo', 'repo')?.issues).toEqual([
+      updatedIssue,
+    ]);
+  });
+
+  it('blocks moving an open Task to a closing status until required blocks exist', async () => {
+    cache.writeRepositories([REPOSITORY]);
+    cache.writeRepositoryOverview('octo', 'repo', RICH_OVERVIEW);
+    gateway.loadRepository.mockResolvedValue(RICH_OVERVIEW);
+    gateway.listComments.mockResolvedValue([]);
+
+    await expect(
+      service.saveTaskMetadata('octo', 'repo', 42, {
+        effort: 'Medium',
+        priority: 'High',
+        status: 'Done',
+        title: 'Fix the thing',
+        type: 'Task',
+      }),
+    ).resolves.toEqual({
+      status: 'error',
+      error:
+        'This Task cannot be closed yet. Missing required blocks: Implementation, Integration Tests.',
+    });
+    expect(gateway.listComments).toHaveBeenCalledWith('octo', 'repo', 42);
+    expect(gateway.updateIssueMetadata).not.toHaveBeenCalled();
+    expect(cache.readRepositoryOverview('octo', 'repo')).toEqual(RICH_OVERVIEW);
+  });
+
+  it('moves an open Task to a closing status when required blocks are present', async () => {
+    const closedIssue: GitHubIssue = {
+      ...RICH_ISSUE,
+      state: 'closed',
+      stateReason: 'not_planned',
+      status: STATUS_NOT_PLANNED,
+      updatedAt: '2026-12-28T11:00:00.000Z',
+    };
+    cache.writeRepositories([REPOSITORY]);
+    cache.writeRepositoryOverview('octo', 'repo', RICH_OVERVIEW);
+    gateway.loadRepository.mockResolvedValue(RICH_OVERVIEW);
+    gateway.listComments.mockResolvedValue(READY_COMMENTS);
+    gateway.updateIssueMetadata.mockResolvedValue(closedIssue);
+
+    await expect(
+      service.saveTaskMetadata('octo', 'repo', 42, {
+        effort: 'Medium',
+        priority: 'High',
+        status: 'Not planned',
+        title: 'Fix the thing',
+        type: 'Task',
+      }),
+    ).resolves.toEqual({
+      status: 'ok',
+      data: {
+        capabilities: RICH_CAPABILITIES,
+        issues: [closedIssue],
+      },
+      source: 'live',
+    });
+    expect(gateway.updateIssueMetadata).toHaveBeenCalledWith(
+      'octo',
+      'repo',
+      42,
+      {
+        issueFieldValues: [
+          { fieldId: 7, value: 'Medium' },
+          { fieldId: 8, value: 'High' },
+        ],
+        status: 'Not planned',
+        title: 'Fix the thing',
+        type: 'Task',
+      },
+    );
+    expect(cache.readComments('octo', 'repo', 42)).toHaveLength(2);
+  });
+
+  it('requires a duplicate target when changing a Task to Duplicate', async () => {
+    const duplicateIssue: GitHubIssue = {
+      ...RICH_ISSUE,
+      state: 'closed',
+      stateReason: 'duplicate',
+      status: STATUS_DUPLICATE,
+      updatedAt: '2026-12-28T11:00:00.000Z',
+    };
+    const overviewWithTarget: GitHubRepositoryOverview = {
+      ...RICH_OVERVIEW,
+      issues: [RICH_ISSUE, DUPLICATE_TARGET],
+    };
+    cache.writeRepositories([REPOSITORY]);
+    cache.writeRepositoryOverview('octo', 'repo', overviewWithTarget);
+    gateway.loadRepository.mockResolvedValue(overviewWithTarget);
+    gateway.listComments.mockResolvedValue(READY_COMMENTS);
+    gateway.updateIssueMetadata.mockResolvedValue(duplicateIssue);
+    const input = {
+      effort: 'Medium',
+      priority: 'High',
+      status: 'Duplicate',
+      title: 'Fix the thing',
+      type: 'Task',
+    };
+
+    await expect(
+      service.saveTaskMetadata('octo', 'repo', 42, input),
+    ).resolves.toEqual({
+      status: 'error',
+      error:
+        'Select the duplicate Task before changing the status to Duplicate.',
+    });
+    expect(gateway.updateIssueMetadata).not.toHaveBeenCalled();
+
+    await expect(
+      service.saveTaskMetadata('octo', 'repo', 42, {
+        ...input,
+        duplicateIssueId: DUPLICATE_TARGET.id,
+      }),
+    ).resolves.toEqual({
+      status: 'ok',
+      data: {
+        capabilities: RICH_CAPABILITIES,
+        issues: [duplicateIssue, DUPLICATE_TARGET],
+      },
+      source: 'live',
+    });
+    expect(gateway.updateIssueMetadata).toHaveBeenCalledWith(
+      'octo',
+      'repo',
+      42,
+      {
+        duplicateIssueId: DUPLICATE_TARGET.id,
+        issueFieldValues: [
+          { fieldId: 7, value: 'Medium' },
+          { fieldId: 8, value: 'High' },
+        ],
+        status: 'Duplicate',
+        title: 'Fix the thing',
+        type: 'Task',
+      },
+    );
+  });
+
+  it('allows metadata edits on an already closed Task without a new closing check', async () => {
+    const closedIssue: GitHubIssue = {
+      ...RICH_ISSUE,
+      state: 'closed',
+      stateReason: 'completed',
+      status: STATUS_DONE,
+      body: '',
+    };
+    const renamedIssue: GitHubIssue = {
+      ...closedIssue,
+      title: 'Renamed closed Task',
+    };
+    cache.writeRepositories([REPOSITORY]);
+    cache.writeRepositoryOverview('octo', 'repo', {
+      ...RICH_OVERVIEW,
+      issues: [closedIssue],
+    });
+    gateway.loadRepository.mockResolvedValue({
+      ...RICH_OVERVIEW,
+      issues: [closedIssue],
+    });
+    gateway.updateIssueMetadata.mockResolvedValue(renamedIssue);
+
+    await expect(
+      service.saveTaskMetadata('octo', 'repo', 42, {
+        effort: 'Medium',
+        priority: 'High',
+        status: 'Done',
+        title: 'Renamed closed Task',
+        type: 'Task',
+      }),
+    ).resolves.toEqual({
+      status: 'ok',
+      data: {
+        capabilities: RICH_CAPABILITIES,
+        issues: [renamedIssue],
+      },
+      source: 'live',
+    });
+    expect(gateway.listComments).not.toHaveBeenCalled();
+    expect(gateway.updateIssueMetadata).toHaveBeenCalledWith(
+      'octo',
+      'repo',
+      42,
+      {
+        issueFieldValues: [
+          { fieldId: 7, value: 'Medium' },
+          { fieldId: 8, value: 'High' },
+        ],
+        title: 'Renamed closed Task',
+        type: 'Task',
+      },
+    );
   });
 });

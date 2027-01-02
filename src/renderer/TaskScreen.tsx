@@ -12,6 +12,7 @@ import {
   extractTaskCommentContent,
   type TaskCommentMarkerKind,
 } from '../shared/taskContentMarkers';
+import { getMissingRequiredMetadata } from '../shared/taskMetadata';
 import { FlashMessage } from './FlashMessage';
 import { MarkdownPreview } from './MarkdownPreview';
 import { formatDate, titleCase } from './formatting';
@@ -28,6 +29,7 @@ interface TaskScreenProps {
   ) => void;
   onEditComment: (comment: GitHubTaskComment) => void;
   onEditDescription: () => void;
+  onEditMetadata: () => void;
   onRetryComments: () => void;
 }
 
@@ -54,6 +56,7 @@ export function TaskScreen({
   onEditBlock,
   onEditComment,
   onEditDescription,
+  onEditMetadata,
   onRetryComments,
 }: TaskScreenProps) {
   const comments =
@@ -63,6 +66,7 @@ export function TaskScreen({
   const commentsPending = commentsLoading || commentsResult === null;
   const commentsLoaded = !commentsLoading && commentsResult?.status === 'ok';
   const kindCounts = new Map<TaskContentKind, number>();
+  const missingMetadata = getMissingRequiredMetadata(issue);
 
   for (const comment of comments) {
     if (comment.markerStatus === 'valid') {
@@ -85,10 +89,24 @@ export function TaskScreen({
           <span className="issue-number">#{issue.number}</span>
           <h2>{issue.title}</h2>
         </div>
-        <div className="issue-badges">
-          <span className="badge">State: {titleCase(issue.state)}</span>
-          <span className="badge">Type: {issue.issueType?.name ?? 'None'}</span>
-          <span className="badge">Status: {issue.status?.name ?? 'None'}</span>
+        <div className="task-header-actions">
+          <div className="issue-badges">
+            <span className="badge">State: {titleCase(issue.state)}</span>
+            <span className="badge">
+              Type: {issue.issueType?.name ?? 'None'}
+            </span>
+            <span className="badge">
+              Status: {issue.status?.name ?? 'None'}
+            </span>
+          </div>
+          <button
+            className="button button-secondary task-action-button"
+            disabled={editingDisabled}
+            onClick={onEditMetadata}
+            type="button"
+          >
+            Edit metadata
+          </button>
         </div>
         <p className="issue-byline">
           {issue.authorLogin
@@ -108,6 +126,27 @@ export function TaskScreen({
             </div>
           ))}
         </dl>
+      ) : null}
+
+      {missingMetadata.length > 0 ? (
+        <div className="task-metadata-warning">
+          <FlashMessage
+            action={
+              <button
+                className="button button-secondary"
+                disabled={editingDisabled}
+                onClick={onEditMetadata}
+                type="button"
+              >
+                Edit metadata
+              </button>
+            }
+            tone="warning"
+          >
+            This Task is incomplete. Missing required metadata:{' '}
+            {missingMetadata.join(', ')}.
+          </FlashMessage>
+        </div>
       ) : null}
 
       <section className="issue-section">

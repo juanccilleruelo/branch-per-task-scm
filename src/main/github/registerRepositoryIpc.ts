@@ -57,6 +57,36 @@ function parseText(value: unknown): string | null {
     : null;
 }
 
+function parseNonEmptyText(value: unknown): string | null {
+  return typeof value === 'string' &&
+    value.trim().length > 0 &&
+    value.length <= MAX_TEXT_LENGTH
+    ? value
+    : null;
+}
+
+function parseTaskMetadataFields(value: unknown): {
+  effort: string;
+  priority: string;
+  status: string;
+  title: string;
+  type: string;
+} | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const title = parseNonEmptyText(value.title);
+  const type = parseNonEmptyText(value.type);
+  const priority = parseNonEmptyText(value.priority);
+  const effort = parseNonEmptyText(value.effort);
+  const status = parseNonEmptyText(value.status);
+
+  return title && type && priority && effort && status
+    ? { effort, priority, status, title, type }
+    : null;
+}
+
 function parseIssueBodyArgs(
   value: unknown,
 ): { owner: string; name: string; issueNumber: number; body: string } | null {
@@ -114,6 +144,68 @@ function parseTaskCommentArgs(value: unknown): {
     commentId: commentId as number | null,
     content,
     kind,
+  };
+}
+
+function parseTaskCreateArgs(value: unknown): {
+  description: string;
+  effort: string;
+  name: string;
+  owner: string;
+  priority: string;
+  status: string;
+  title: string;
+  type: string;
+} | null {
+  const repository = parseRepositoryArgs(value);
+  const fields = parseTaskMetadataFields(value);
+  if (!repository || !fields || !isRecord(value)) {
+    return null;
+  }
+
+  const description = parseText(value.description);
+  return description === null
+    ? null
+    : { ...repository, ...fields, description };
+}
+
+function parseTaskMetadataArgs(value: unknown): {
+  duplicateIssueId: number | null;
+  effort: string;
+  issueNumber: number;
+  name: string;
+  owner: string;
+  priority: string;
+  status: string;
+  title: string;
+  type: string;
+} | null {
+  const issue = parseIssueArgs(value);
+  const fields = parseTaskMetadataFields(value);
+  if (!issue || !fields || !isRecord(value)) {
+    return null;
+  }
+
+  const duplicateIssueId = value.duplicateIssueId;
+  if (
+    duplicateIssueId !== undefined &&
+    duplicateIssueId !== null &&
+    !(
+      typeof duplicateIssueId === 'number' &&
+      Number.isSafeInteger(duplicateIssueId) &&
+      duplicateIssueId > 0
+    )
+  ) {
+    return null;
+  }
+
+  return {
+    ...issue,
+    ...fields,
+    duplicateIssueId:
+      duplicateIssueId === undefined || duplicateIssueId === null
+        ? null
+        : duplicateIssueId,
   };
 }
 
@@ -197,6 +289,50 @@ export function registerRepositoryIpc(data: GitHubRepositoryDataSource): void {
         args.kind,
         args.content,
       ),
+    );
+  });
+
+  ipcMain.handle('github-data:create-task', (_event, rawArgs) => {
+    const args = parseTaskCreateArgs(rawArgs);
+    if (!args) {
+      return {
+        status: 'error',
+        error:
+          'A valid repository, title, issue type, effort, priority, status, and description are required.',
+      } satisfies GitHubDataResult<never>;
+    }
+
+    return guard(() =>
+      data.createTask(args.owner, args.name, {
+        description: args.description,
+        effort: args.effort,
+        priority: args.priority,
+        status: args.status,
+        title: args.title,
+        type: args.type,
+      }),
+    );
+  });
+
+  ipcMain.handle('github-data:save-task-metadata', (_event, rawArgs) => {
+    const args = parseTaskMetadataArgs(rawArgs);
+    if (!args) {
+      return {
+        status: 'error',
+        error:
+          'A valid repository, issue number, title, issue type, effort, priority, and status are required.',
+      } satisfies GitHubDataResult<never>;
+    }
+
+    return guard(() =>
+      data.saveTaskMetadata(args.owner, args.name, args.issueNumber, {
+        duplicateIssueId: args.duplicateIssueId,
+        effort: args.effort,
+        priority: args.priority,
+        status: args.status,
+        title: args.title,
+        type: args.type,
+      }),
     );
   });
 }

@@ -86,6 +86,86 @@ const ISSUE_FIELDS_RESPONSE = {
   },
 };
 
+const EXISTING_FIELD_VALUES = [
+  {
+    issue_field_id: 8,
+    issue_field_name: 'Priority',
+    node_id: 'IFV_8',
+    data_type: 'single_select',
+    value: 'High',
+    single_select_option: { id: 1, name: 'High', color: 'red' },
+    multi_select_options: null,
+  },
+  {
+    issue_field_id: 7,
+    issue_field_name: 'Effort',
+    node_id: 'IFV_7',
+    data_type: 'single_select',
+    value: 'Medium',
+    single_select_option: { id: 2, name: 'Medium', color: 'yellow' },
+    multi_select_options: null,
+  },
+  {
+    issue_field_id: 9,
+    issue_field_name: 'Start date',
+    node_id: 'IFV_9',
+    data_type: 'date',
+    value: '2026-12-30',
+    single_select_option: null,
+    multi_select_options: null,
+  },
+  {
+    issue_field_id: 10,
+    issue_field_name: 'Tags',
+    node_id: 'IFV_10',
+    data_type: 'multi_select',
+    value: '',
+    single_select_option: null,
+    multi_select_options: [
+      { id: 11, name: 'Backend', color: 'blue' },
+      { id: 12, name: 'UI', color: 'green' },
+    ],
+  },
+  {
+    issue_field_id: 11,
+    issue_field_name: 'Points',
+    node_id: 'IFV_11',
+    data_type: 'number',
+    value: 5,
+    single_select_option: null,
+    multi_select_options: null,
+  },
+  {
+    issue_field_id: 12,
+    issue_field_name: 'Notes',
+    node_id: 'IFV_12',
+    data_type: 'text',
+    value: 'Keep this note',
+    single_select_option: null,
+    multi_select_options: null,
+  },
+];
+
+function createMetadataRequest(
+  patchResponse: unknown,
+  existingFieldValues: unknown[] = [],
+) {
+  return vi.fn(async (_token: string, route: string) => {
+    if (
+      route ===
+      'GET /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values'
+    ) {
+      return existingFieldValues;
+    }
+
+    if (route === 'PATCH /repos/{owner}/{repo}/issues/{issue_number}') {
+      return patchResponse;
+    }
+
+    throw new Error(`Unexpected route: ${route}`);
+  });
+}
+
 function createClient(
   request: GitHubRequestClient['request'],
   graphql: GitHubRequestClient['graphql'] = vi.fn(async () => ({})),
@@ -392,6 +472,146 @@ describe('GitHub repository gateway', () => {
         repo: 'repo',
         comment_id: 9001,
         body: 'Updated comment',
+      },
+    );
+  });
+
+  it('creates a Task with native type, status, and issue field values', async () => {
+    const request = vi.fn(async () => ({
+      ...ISSUE,
+      id: 1002,
+      number: 43,
+      title: 'New Task',
+      body: 'The new description.',
+    }));
+    const gateway = new GitHubRepositoryGateway({
+      getAccessToken: vi.fn(async () => 'token'),
+      client: createClient(request),
+    });
+
+    const issue = await gateway.createIssue('octo', 'repo', {
+      body: 'The new description.',
+      issueFieldValues: [
+        { fieldId: 7, value: 'High' },
+        { fieldId: 8, value: 'Medium' },
+      ],
+      status: 'Backlog',
+      title: 'New Task',
+      type: 'Task',
+    });
+
+    expect(issue.number).toBe(43);
+    expect(issue.title).toBe('New Task');
+    expect(request).toHaveBeenCalledWith(
+      'token',
+      'POST /repos/{owner}/{repo}/issues',
+      {
+        owner: 'octo',
+        repo: 'repo',
+        title: 'New Task',
+        body: 'The new description.',
+        type: 'Task',
+        status: 'Backlog',
+        issue_field_values: [
+          { field_id: 7, value: 'High' },
+          { field_id: 8, value: 'Medium' },
+        ],
+      },
+    );
+  });
+
+  it('updates Task metadata while preserving other native field values', async () => {
+    const patchResponse = {
+      ...ISSUE,
+      title: 'Updated Task',
+      status: { id: 5, name: 'Done', category: 'completed' },
+      state: 'closed',
+      state_reason: 'completed',
+    };
+    const request = createMetadataRequest(patchResponse, EXISTING_FIELD_VALUES);
+    const gateway = new GitHubRepositoryGateway({
+      getAccessToken: vi.fn(async () => 'token'),
+      client: createClient(request),
+    });
+
+    const issue = await gateway.updateIssueMetadata('octo', 'repo', 42, {
+      duplicateIssueId: null,
+      issueFieldValues: [
+        { fieldId: 7, value: 'High' },
+        { fieldId: 8, value: 'Low' },
+      ],
+      status: 'Done',
+      title: 'Updated Task',
+      type: 'Task',
+    });
+
+    expect(issue.title).toBe('Updated Task');
+    expect(issue.status?.name).toBe('Done');
+    expect(request).toHaveBeenCalledWith(
+      'token',
+      'GET /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values',
+      {
+        owner: 'octo',
+        repo: 'repo',
+        issue_number: 42,
+        per_page: 100,
+      },
+    );
+    expect(request).toHaveBeenCalledWith(
+      'token',
+      'PATCH /repos/{owner}/{repo}/issues/{issue_number}',
+      {
+        owner: 'octo',
+        repo: 'repo',
+        issue_number: 42,
+        title: 'Updated Task',
+        type: 'Task',
+        status: 'Done',
+        issue_field_values: [
+          { field_id: 7, value: 'High' },
+          { field_id: 8, value: 'Low' },
+          { field_id: 9, value: '2026-12-30' },
+          { field_id: 10, value: ['Backend', 'UI'] },
+          { field_id: 11, value: 5 },
+          { field_id: 12, value: 'Keep this note' },
+        ],
+      },
+    );
+  });
+
+  it('sends the duplicate target when marking a Task as Duplicate', async () => {
+    const patchResponse = {
+      ...ISSUE,
+      status: { id: 7, name: 'Duplicate', category: 'duplicate' },
+      state: 'closed',
+      state_reason: 'duplicate',
+    };
+    const request = createMetadataRequest(patchResponse);
+    const gateway = new GitHubRepositoryGateway({
+      getAccessToken: vi.fn(async () => 'token'),
+      client: createClient(request),
+    });
+
+    await gateway.updateIssueMetadata('octo', 'repo', 42, {
+      duplicateIssueId: 1002,
+      issueFieldValues: [{ fieldId: 7, value: 'High' }],
+      status: 'Duplicate',
+      title: 'Fix the thing',
+      type: 'Task',
+    });
+
+    expect(request).toHaveBeenCalledWith(
+      'token',
+      'PATCH /repos/{owner}/{repo}/issues/{issue_number}',
+      {
+        owner: 'octo',
+        repo: 'repo',
+        issue_number: 42,
+        title: 'Fix the thing',
+        type: 'Task',
+        status: 'Duplicate',
+        duplicate_issue_id: 1002,
+        issue_field_values: [{ field_id: 7, value: 'High' }],
       },
     );
   });

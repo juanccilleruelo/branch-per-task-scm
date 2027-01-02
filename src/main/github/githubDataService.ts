@@ -2,11 +2,30 @@ import type { TaskCache } from '../cache/taskCache';
 import type {
   GitHubComment,
   GitHubDataResult,
+  GitHubIssue,
+  GitHubIssueFieldValueInput,
+  GitHubIssueStatus,
   GitHubRepository,
+  GitHubRepositoryCapabilities,
   GitHubRepositoryOverview,
+  GitHubTaskCreateInput,
+  GitHubTaskCreationResult,
   GitHubTaskComment,
+  GitHubTaskMetadataInput,
 } from '../../shared/githubRepository';
 import type { TaskContentKind } from '../../shared/taskContent';
+import {
+  TASK_EFFORT_FIELD_NAME,
+  TASK_PRIORITY_FIELD_NAME,
+  getMissingRequiredBlocks,
+  getTaskCapabilitiesProblem,
+  isClosingIssueStatus,
+  requiresClosingBlockCheck,
+  requiresDuplicateIssueTarget,
+  resolveIssueStatus,
+  resolveTaskFieldValue,
+  resolveTaskIssueType,
+} from '../../shared/taskMetadata';
 import {
   TASK_COMMENT_MARKER_KINDS,
   classifyTaskCommentMarkers,
@@ -41,6 +60,17 @@ export interface GitHubRepositoryDataSource {
     kind: TaskContentKind,
     content: string,
   ): Promise<GitHubDataResult<GitHubTaskComment[]>>;
+  createTask(
+    owner: string,
+    name: string,
+    input: GitHubTaskCreateInput,
+  ): Promise<GitHubDataResult<GitHubTaskCreationResult>>;
+  saveTaskMetadata(
+    owner: string,
+    name: string,
+    issueNumber: number,
+    input: GitHubTaskMetadataInput,
+  ): Promise<GitHubDataResult<GitHubRepositoryOverview>>;
 }
 
 export interface GitHubDataServiceOptions {
@@ -53,6 +83,8 @@ export interface GitHubDataServiceOptions {
     | 'updateIssueBody'
     | 'createComment'
     | 'updateComment'
+    | 'createIssue'
+    | 'updateIssueMetadata'
   >;
 }
 
@@ -79,6 +111,97 @@ function isTaskCommentKind(
   return (
     kind === 'comment' ||
     (TASK_COMMENT_MARKER_KINDS as readonly string[]).includes(kind)
+  );
+}
+
+interface ResolvedTaskMetadata {
+  fieldValues: GitHubIssueFieldValueInput[];
+  status: GitHubIssueStatus;
+  title: string;
+  type: string;
+}
+
+function resolveTaskMetadataInput(
+  capabilities: GitHubRepositoryCapabilities,
+  input: Pick<
+    GitHubTaskCreateInput,
+    'effort' | 'priority' | 'status' | 'title' | 'type'
+  >,
+  mode: 'create' | 'edit',
+): ResolvedTaskMetadata | { error: string } {
+  const title = input.title.trim();
+  if (title.length === 0) {
+    return { error: 'A Task title is required.' };
+  }
+
+  const type = resolveTaskIssueType(capabilities, input.type);
+  if (!type) {
+    return {
+      error: 'Select an issue type that is available in this repository.',
+    };
+  }
+
+  const effort = resolveTaskFieldValue(
+    capabilities,
+    TASK_EFFORT_FIELD_NAME,
+    input.effort,
+  );
+  if (!effort) {
+    return {
+      error:
+        'Select a valid Effort value from the GitHub issue fields for this repository.',
+    };
+  }
+
+  const priority = resolveTaskFieldValue(
+    capabilities,
+    TASK_PRIORITY_FIELD_NAME,
+    input.priority,
+  );
+  if (!priority) {
+    return {
+      error:
+        'Select a valid Priority value from the GitHub issue fields for this repository.',
+    };
+  }
+
+  const status = resolveIssueStatus(capabilities, input.status);
+  if (!status) {
+    return {
+      error:
+        'Select a GitHub issue status that is available in this repository.',
+    };
+  }
+
+  if (mode === 'create' && isClosingIssueStatus(status)) {
+    return { error: 'A new Task must start in an open status.' };
+  }
+
+  return {
+    fieldValues: [effort, priority],
+    status,
+    title,
+    type: type.name,
+  };
+}
+
+function sortIssuesByUpdatedAt(issues: GitHubIssue[]): GitHubIssue[] {
+  return [...issues].sort((left, right) =>
+    right.updatedAt.localeCompare(left.updatedAt),
+  );
+}
+
+function upsertIssue(
+  issues: GitHubIssue[],
+  updated: GitHubIssue,
+): GitHubIssue[] {
+  const exists = issues.some((issue) => issue.number === updated.number);
+  return sortIssuesByUpdatedAt(
+    exists
+      ? issues.map((issue) =>
+          issue.number === updated.number ? updated : issue,
+        )
+      : [...issues, updated],
   );
 }
 
@@ -244,6 +367,183 @@ export class GitHubDataService implements GitHubRepositoryDataSource {
         data: classifyGitHubComments(comments),
         source: 'live',
       };
+    } catch (error) {
+      return { status: 'error', error: errorMessage(error) };
+    }
+  }
+
+  async createTask(
+    owner: string,
+    name: string,
+    input: GitHubTaskCreateInput,
+  ): Promise<GitHubDataResult<GitHubTaskCreationResult>> {
+    try {
+      const overview = await this.options.gateway.loadRepository(owner, name);
+      const capabilitiesProblem = getTaskCapabilitiesProblem(
+        overview.capabilities,
+      );
+      if (capabilitiesProblem) {
+        return { status: 'error', error: capabilitiesProblem };
+      }
+
+      const resolved = resolveTaskMetadataInput(
+        overview.capabilities,
+        input,
+        'create',
+      );
+      if ('error' in resolved) {
+        return { status: 'error', error: resolved.error };
+      }
+
+      const createdIssue = await this.options.gateway.createIssue(owner, name, {
+        body: input.description,
+        issueFieldValues: resolved.fieldValues,
+        status: resolved.status.name,
+        title: resolved.title,
+        type: resolved.type,
+      });
+      const nextOverview: GitHubRepositoryOverview = {
+        capabilities: overview.capabilities,
+        issues: upsertIssue(overview.issues, createdIssue),
+      };
+
+      this.writeCache(
+        'Could not cache the repository overview after creating the Task.',
+        () => {
+          this.options.cache.writeRepositoryOverview(owner, name, nextOverview);
+        },
+      );
+      return {
+        status: 'ok',
+        data: {
+          issueNumber: createdIssue.number,
+          overview: nextOverview,
+        },
+        source: 'live',
+      };
+    } catch (error) {
+      return { status: 'error', error: errorMessage(error) };
+    }
+  }
+
+  async saveTaskMetadata(
+    owner: string,
+    name: string,
+    issueNumber: number,
+    input: GitHubTaskMetadataInput,
+  ): Promise<GitHubDataResult<GitHubRepositoryOverview>> {
+    try {
+      const overview = await this.options.gateway.loadRepository(owner, name);
+      const capabilitiesProblem = getTaskCapabilitiesProblem(
+        overview.capabilities,
+      );
+      if (capabilitiesProblem) {
+        return { status: 'error', error: capabilitiesProblem };
+      }
+
+      const currentIssue = overview.issues.find(
+        (issue) => issue.number === issueNumber,
+      );
+      if (!currentIssue) {
+        return {
+          status: 'error',
+          error:
+            'The Task was not found in this repository. Reload the repository and try again.',
+        };
+      }
+
+      const resolved = resolveTaskMetadataInput(
+        overview.capabilities,
+        input,
+        'edit',
+      );
+      if ('error' in resolved) {
+        return { status: 'error', error: resolved.error };
+      }
+
+      const statusChanged = currentIssue.status?.name !== resolved.status.name;
+      let fetchedComments: GitHubComment[] | null = null;
+
+      if (requiresClosingBlockCheck(currentIssue, resolved.status)) {
+        fetchedComments = await this.options.gateway.listComments(
+          owner,
+          name,
+          issueNumber,
+        );
+        const missingBlocks = getMissingRequiredBlocks(
+          currentIssue.body,
+          fetchedComments,
+        );
+        if (missingBlocks.length > 0) {
+          return {
+            status: 'error',
+            error: `This Task cannot be closed yet. Missing required blocks: ${missingBlocks.join(', ')}.`,
+          };
+        }
+      }
+
+      let duplicateIssueId: number | null = null;
+      if (requiresDuplicateIssueTarget(currentIssue, resolved.status)) {
+        const targetId = input.duplicateIssueId ?? null;
+        if (targetId === null) {
+          return {
+            status: 'error',
+            error:
+              'Select the duplicate Task before changing the status to Duplicate.',
+          };
+        }
+
+        const duplicateTarget = overview.issues.find(
+          (issue) => issue.id === targetId,
+        );
+        if (!duplicateTarget || duplicateTarget.id === currentIssue.id) {
+          return {
+            status: 'error',
+            error: 'Select another Task from this repository as the duplicate.',
+          };
+        }
+
+        duplicateIssueId = targetId;
+      }
+
+      const updatedIssue = await this.options.gateway.updateIssueMetadata(
+        owner,
+        name,
+        issueNumber,
+        {
+          issueFieldValues: resolved.fieldValues,
+          title: resolved.title,
+          type: resolved.type,
+          ...(statusChanged ? { status: resolved.status.name } : {}),
+          ...(duplicateIssueId !== null ? { duplicateIssueId } : {}),
+        },
+      );
+      const nextOverview: GitHubRepositoryOverview = {
+        capabilities: overview.capabilities,
+        issues: upsertIssue(overview.issues, updatedIssue),
+      };
+
+      this.writeCache(
+        'Could not cache the repository overview after updating the Task metadata.',
+        () => {
+          this.options.cache.writeRepositoryOverview(owner, name, nextOverview);
+        },
+      );
+      if (fetchedComments) {
+        this.writeCache(
+          'Could not cache the issue comments after checking the Task.',
+          () => {
+            this.options.cache.writeComments(
+              owner,
+              name,
+              issueNumber,
+              fetchedComments,
+            );
+          },
+        );
+      }
+
+      return { status: 'ok', data: nextOverview, source: 'live' };
     } catch (error) {
       return { status: 'error', error: errorMessage(error) };
     }
