@@ -616,6 +616,36 @@ describe('GitHub repository gateway', () => {
     );
   });
 
+  it('updates only the issue title when applying the Task number prefix', async () => {
+    const request = vi.fn(async () => ({
+      ...ISSUE,
+      title: '#0042 · Fix the thing',
+    }));
+    const gateway = new GitHubRepositoryGateway({
+      getAccessToken: vi.fn(async () => 'token'),
+      client: createClient(request),
+    });
+
+    const issue = await gateway.updateIssueTitle(
+      'octo',
+      'repo',
+      42,
+      '#0042 · Fix the thing',
+    );
+
+    expect(issue.title).toBe('#0042 · Fix the thing');
+    expect(request).toHaveBeenCalledWith(
+      'token',
+      'PATCH /repos/{owner}/{repo}/issues/{issue_number}',
+      {
+        owner: 'octo',
+        repo: 'repo',
+        issue_number: 42,
+        title: '#0042 · Fix the thing',
+      },
+    );
+  });
+
   it('maps an HTTP 403 on the repository list to a clear error', async () => {
     const gateway = new GitHubRepositoryGateway({
       getAccessToken: vi.fn(async () => 'token'),

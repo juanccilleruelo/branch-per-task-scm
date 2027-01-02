@@ -251,6 +251,15 @@ const UPDATED_OVERVIEW: GitHubRepositoryOverview = {
   issues: [UPDATED_ISSUE],
 };
 
+const NORMALIZED_ISSUE: GitHubIssue = {
+  ...ISSUE,
+  title: '#0042 · Fix the thing',
+};
+const NORMALIZED_OVERVIEW: GitHubRepositoryOverview = {
+  ...OVERVIEW,
+  issues: [NORMALIZED_ISSUE],
+};
+
 const NEW_COMMENT_CONTENT = 'Implementation notes.';
 const NEW_COMMENT: GitHubComment = {
   id: 2002,
@@ -286,6 +295,7 @@ function createGateway() {
     createIssue: vi.fn<GitHubRepositoryGateway['createIssue']>(),
     updateIssueMetadata:
       vi.fn<GitHubRepositoryGateway['updateIssueMetadata']>(),
+    updateIssueTitle: vi.fn<GitHubRepositoryGateway['updateIssueTitle']>(),
   };
 }
 
@@ -308,6 +318,7 @@ describe('GitHub data service', () => {
   it('returns live data and fills the local cache', async () => {
     gateway.listRepositories.mockResolvedValue([REPOSITORY]);
     gateway.loadRepository.mockResolvedValue(OVERVIEW);
+    gateway.updateIssueTitle.mockResolvedValue(NORMALIZED_ISSUE);
     gateway.listComments.mockResolvedValue(COMMENTS);
 
     await expect(service.listRepositories()).resolves.toEqual({
@@ -317,7 +328,7 @@ describe('GitHub data service', () => {
     });
     await expect(service.loadRepository('octo', 'repo')).resolves.toEqual({
       status: 'ok',
-      data: OVERVIEW,
+      data: NORMALIZED_OVERVIEW,
       source: 'live',
     });
     await expect(service.listComments('octo', 'repo', 42)).resolves.toEqual({
@@ -327,13 +338,22 @@ describe('GitHub data service', () => {
     });
 
     expect(cache.readRepositories()).toEqual([REPOSITORY]);
-    expect(cache.readRepositoryOverview('octo', 'repo')).toEqual(OVERVIEW);
+    expect(cache.readRepositoryOverview('octo', 'repo')).toEqual(
+      NORMALIZED_OVERVIEW,
+    );
     expect(cache.readComments('octo', 'repo', 42)).toEqual(TASK_COMMENTS);
+    expect(gateway.updateIssueTitle).toHaveBeenCalledWith(
+      'octo',
+      'repo',
+      42,
+      '#0042 · Fix the thing',
+    );
   });
 
   it('falls back to cached data after a network failure', async () => {
     gateway.listRepositories.mockResolvedValue([REPOSITORY]);
     gateway.loadRepository.mockResolvedValue(OVERVIEW);
+    gateway.updateIssueTitle.mockResolvedValue(NORMALIZED_ISSUE);
     gateway.listComments.mockResolvedValue(COMMENTS);
     await service.listRepositories();
     await service.loadRepository('octo', 'repo');
@@ -350,7 +370,7 @@ describe('GitHub data service', () => {
     });
     await expect(service.loadRepository('octo', 'repo')).resolves.toEqual({
       status: 'ok',
-      data: OVERVIEW,
+      data: NORMALIZED_OVERVIEW,
       source: 'cache',
     });
     await expect(service.listComments('octo', 'repo', 42)).resolves.toEqual({
@@ -358,6 +378,82 @@ describe('GitHub data service', () => {
       data: TASK_COMMENTS,
       source: 'cache',
     });
+  });
+
+  it('normalizes Task titles on load and leaves correctly formatted titles alone', async () => {
+    const alreadyFormatted: GitHubIssue = {
+      ...RICH_ISSUE,
+      id: 1002,
+      number: 43,
+      title: '#0043 · Already formatted',
+    };
+    const needsPrefix: GitHubIssue = {
+      ...RICH_ISSUE,
+      id: 1003,
+      number: 44,
+      title: 'Needs a prefix',
+    };
+    const loadedOverview: GitHubRepositoryOverview = {
+      capabilities: RICH_CAPABILITIES,
+      issues: [RICH_ISSUE, alreadyFormatted, needsPrefix],
+    };
+    cache.writeRepositories([REPOSITORY]);
+    gateway.loadRepository.mockResolvedValue(loadedOverview);
+    gateway.updateIssueTitle.mockImplementation(
+      async (_owner, _name, issueNumber, title) => {
+        const issue = loadedOverview.issues.find(
+          (candidate) => candidate.number === issueNumber,
+        );
+        if (!issue) {
+          throw new Error('Missing test issue.');
+        }
+
+        return { ...issue, title };
+      },
+    );
+
+    const result = await service.loadRepository('octo', 'repo');
+
+    expect(gateway.updateIssueTitle).toHaveBeenCalledTimes(2);
+    expect(gateway.updateIssueTitle).toHaveBeenCalledWith(
+      'octo',
+      'repo',
+      42,
+      '#0042 · Fix the thing',
+    );
+    expect(gateway.updateIssueTitle).toHaveBeenCalledWith(
+      'octo',
+      'repo',
+      44,
+      '#0044 · Needs a prefix',
+    );
+    if (result.status !== 'ok') {
+      throw new Error('Expected a live repository overview.');
+    }
+
+    expect(
+      result.data.issues.map((issue) => ({
+        number: issue.number,
+        title: issue.title,
+      })),
+    ).toEqual([
+      { number: 42, title: '#0042 · Fix the thing' },
+      { number: 43, title: '#0043 · Already formatted' },
+      { number: 44, title: '#0044 · Needs a prefix' },
+    ]);
+    expect(
+      cache
+        .readRepositoryOverview('octo', 'repo')
+        ?.issues.map((issue) => ({
+          number: issue.number,
+          title: issue.title,
+        }))
+        .sort((left, right) => left.number - right.number),
+    ).toEqual([
+      { number: 42, title: '#0042 · Fix the thing' },
+      { number: 43, title: '#0043 · Already formatted' },
+      { number: 44, title: '#0044 · Needs a prefix' },
+    ]);
   });
 
   it('does not hide non-network errors behind the cache', async () => {
@@ -524,10 +620,15 @@ describe('GitHub data service', () => {
       updatedAt: '2026-12-28T11:00:00.000Z',
       htmlUrl: 'https://github.com/octo/repo/issues/44',
     };
+    const titledCreatedIssue: GitHubIssue = {
+      ...createdIssue,
+      title: '#0044 · New Task',
+    };
     cache.writeRepositories([REPOSITORY]);
     cache.writeRepositoryOverview('octo', 'repo', RICH_OVERVIEW);
     gateway.loadRepository.mockResolvedValue(RICH_OVERVIEW);
     gateway.createIssue.mockResolvedValue(createdIssue);
+    gateway.updateIssueTitle.mockResolvedValue(titledCreatedIssue);
 
     await expect(
       service.createTask('octo', 'repo', {
@@ -544,7 +645,7 @@ describe('GitHub data service', () => {
         issueNumber: 44,
         overview: {
           capabilities: RICH_CAPABILITIES,
-          issues: [createdIssue, RICH_ISSUE],
+          issues: [titledCreatedIssue, RICH_ISSUE],
         },
       },
       source: 'live',
@@ -559,8 +660,14 @@ describe('GitHub data service', () => {
       title: 'New Task',
       type: 'Task',
     });
+    expect(gateway.updateIssueTitle).toHaveBeenCalledWith(
+      'octo',
+      'repo',
+      44,
+      '#0044 · New Task',
+    );
     expect(cache.readRepositoryOverview('octo', 'repo')?.issues).toEqual([
-      createdIssue,
+      titledCreatedIssue,
       RICH_ISSUE,
     ]);
   });
@@ -679,7 +786,7 @@ describe('GitHub data service', () => {
   it('updates Task metadata and status through GitHub and refreshes the overview', async () => {
     const updatedIssue: GitHubIssue = {
       ...RICH_ISSUE,
-      title: 'Updated Task',
+      title: '#0042 · Updated Task',
       status: STATUS_IN_PROGRESS,
       fieldValues: [
         {
@@ -728,7 +835,7 @@ describe('GitHub data service', () => {
           { fieldId: 8, value: 'High' },
         ],
         status: 'In progress',
-        title: 'Updated Task',
+        title: '#0042 · Updated Task',
         type: 'Task',
       },
     );
@@ -767,6 +874,7 @@ describe('GitHub data service', () => {
       state: 'closed',
       stateReason: 'not_planned',
       status: STATUS_NOT_PLANNED,
+      title: '#0042 · Fix the thing',
       updatedAt: '2026-12-28T11:00:00.000Z',
     };
     cache.writeRepositories([REPOSITORY]);
@@ -801,7 +909,7 @@ describe('GitHub data service', () => {
           { fieldId: 8, value: 'High' },
         ],
         status: 'Not planned',
-        title: 'Fix the thing',
+        title: '#0042 · Fix the thing',
         type: 'Task',
       },
     );
@@ -814,6 +922,7 @@ describe('GitHub data service', () => {
       state: 'closed',
       stateReason: 'duplicate',
       status: STATUS_DUPLICATE,
+      title: '#0042 · Fix the thing',
       updatedAt: '2026-12-28T11:00:00.000Z',
     };
     const overviewWithTarget: GitHubRepositoryOverview = {
@@ -866,7 +975,7 @@ describe('GitHub data service', () => {
           { fieldId: 8, value: 'High' },
         ],
         status: 'Duplicate',
-        title: 'Fix the thing',
+        title: '#0042 · Fix the thing',
         type: 'Task',
       },
     );
@@ -882,7 +991,7 @@ describe('GitHub data service', () => {
     };
     const renamedIssue: GitHubIssue = {
       ...closedIssue,
-      title: 'Renamed closed Task',
+      title: '#0042 · Renamed closed Task',
     };
     cache.writeRepositories([REPOSITORY]);
     cache.writeRepositoryOverview('octo', 'repo', {
@@ -921,7 +1030,7 @@ describe('GitHub data service', () => {
           { fieldId: 7, value: 'Medium' },
           { fieldId: 8, value: 'High' },
         ],
-        title: 'Renamed closed Task',
+        title: '#0042 · Renamed closed Task',
         type: 'Task',
       },
     );

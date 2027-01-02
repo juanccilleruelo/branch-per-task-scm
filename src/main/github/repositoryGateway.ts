@@ -251,6 +251,35 @@ export class GitHubRepositoryGateway {
     }
   }
 
+  async updateIssueTitle(
+    owner: string,
+    name: string,
+    issueNumber: number,
+    title: string,
+  ): Promise<GitHubIssue> {
+    const accessToken = await this.options.getAccessToken();
+
+    try {
+      const data = await this.options.client.request(
+        accessToken,
+        'PATCH /repos/{owner}/{repo}/issues/{issue_number}',
+        {
+          owner,
+          repo: name,
+          issue_number: issueNumber,
+          title,
+        },
+      );
+
+      return parseIssueResponse(
+        data,
+        'GitHub did not return the updated Task title.',
+      );
+    } catch (error) {
+      throw toGitHubApiError(error, 'Could not update the Task title.');
+    }
+  }
+
   private async loadIssueFieldValues(
     accessToken: string,
     owner: string,

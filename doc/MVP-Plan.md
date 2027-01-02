@@ -223,8 +223,9 @@ Markers from earlier BPT versions remain valid; the next save rewrites the comme
 ### 6.1 Identity and naming
 
 - A Task is always a GitHub issue. Its canonical identity is `owner/repo#number`.
-- The UI displays the issue number as `#123` and the issue title as the Task title.
-- The issue title is free-form and does not contain a type prefix. Type and state are shown as separate controls.
+- The UI displays the issue number as `#NNNN`, with at least four digits, and shows the Task title without the managed title prefix.
+- The GitHub issue title begins with the visible identifier `#NNNN · `. The remaining title is free-form and does not contain an issue-type or state prefix; those are shown as separate controls.
+- BPT manages the title prefix: it strips any existing managed prefix from its own title display, re-applies it when a Task title is created or edited, and normalizes titles when a repository is loaded. The issue body does not contain hidden task-number metadata.
 - GitHub assigns the number. The number is never generated or recycled by the application.
 - Branch naming is outside the MVP and will be defined with the future branch and local-repository work.
 - Imported issues that lack a required issue type or required issue field are marked incomplete and cannot reach a closing status until the missing values are filled.
@@ -283,12 +284,12 @@ The application follows the GitHub Desktop visual language: a compact top toolba
 
 - **Main menu:** a GitHub menu with sign-in, sign-out, repository selection, the Native metadata probe window, and a clear-local-cache action, alongside the standard platform menus.
 - **Top bar:** product mark, active repository with a private/public lock indicator, signed-in account, refresh and settings. The repository control opens a repository selection dialog.
-- **Task list:** search, status and type filters, and the New Task action. Each entry shows `#number`, title, type and status.
-- **Task header:** issue number, title, and GitHub-native Type, Effort, Priority and Status, with an Edit metadata action.
+- **Task list:** search, status and type filters, and the New Task action. Each entry shows `#NNNN`, the unprefixed title, type and status.
+- **Task header:** issue number as `#NNNN`, title without the managed prefix, and GitHub-native Type, Effort, Priority and Status, with an Edit metadata action.
 - **Typed blocks:** always shown in the README order: Description, Proposal, Implementation, Resolution, Unit Tests, Integration Tests, Problems. Missing optional blocks show an Add action; missing required blocks show a Required notice. Each existing block has one Edit action.
 - **Comments:** a chronological stream of plain comments and comments of kind `comment`. Marked blocks are not repeated there unless their marker is invalid or ambiguous.
 - **Editor:** opens from an Add/Edit action, with Markdown source and rendered preview. Save writes to GitHub first, then updates the local cache.
-- **New Task dialog:** Title, Type, Effort, Priority, GitHub status and Description. The selectors are populated from the repository's GitHub definitions. The Description becomes the GitHub issue body. Other typed blocks are added from the Task screen.
+- **New Task dialog:** Title without the managed prefix, Type, Effort, Priority, GitHub status and Description. The selectors are populated from the repository's GitHub definitions. BPT adds `#NNNN · ` to the GitHub title after GitHub assigns the number. The Description becomes the GitHub issue body. Other typed blocks are added from the Task screen.
 - **Required-block feedback:** explains which blocks are missing when a status change is blocked.
 - **Connection states:** signed out, connected, offline/read-only, token expired and sync-conflict are explicit states, not silent failures.
 - **Appearance:** both light and dark themes are supported. A theme preference in Settings offers **System**, **Light** and **Dark**. **System** follows the operating system's current appearance and updates when it changes. The selected preference is stored locally.
@@ -427,6 +428,7 @@ Results are recorded in a short report and translated into a prioritized backlog
 | UI implementation | Our own React components and styles, inspired by GitHub Desktop; no copied GitHub Desktop source or assets. |
 | GitHub login | OAuth Device Flow with OS-protected access and refresh tokens; scope `repo` for public and private repositories; no client secret embedded. |
 | Task metadata | GitHub-native issue types, issue fields and issue statuses; no local source of truth. |
+| Task identifier display | Issue numbers are shown as `#NNNN` with at least four digits. GitHub issue titles begin with `#NNNN · `; BPT shows the identifier separately and strips the prefix from its own title display. BPT adds the prefix on creation/edit and normalizes titles on repository load. The issue body does not carry the number as hidden metadata. |
 | Task creation and closing | New Tasks require Title, Type, Effort, Priority, and an explicit open Status; editing metadata requires Title, Type, Effort, Priority, and Status. Imported issues missing mandatory metadata are marked incomplete. Moving an open Task to Done, Not planned, or Duplicate requires the mandatory metadata and the required blocks (Description, Implementation, Integration Tests). Duplicate also requires selecting another Task from the current repository. Metadata edits on an already closed Task do not repeat the required-block check. |
 | Issue statuses | GitHub's fixed catalog; custom native statuses are not available. |
 | Local data | Only the OAuth access and refresh tokens, minimal settings and a disposable SQLite cache; any change must be documented in this plan. |

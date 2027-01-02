@@ -18,6 +18,7 @@ import {
   requiresClosingBlockCheck,
   requiresDuplicateIssueTarget,
 } from '../shared/taskMetadata';
+import { stripTaskTitlePrefix } from '../shared/taskTitle';
 import { FlashMessage } from './FlashMessage';
 import { MarkdownPreview } from './MarkdownPreview';
 
@@ -85,7 +86,9 @@ export function TaskFormDialog({
     : '';
   const currentStatus = issue?.status?.name ?? '';
 
-  const [title, setTitle] = useState(issue?.title ?? '');
+  const [title, setTitle] = useState(
+    issue ? stripTaskTitlePrefix(issue.title) : '',
+  );
   const [type, setType] = useState(
     types.some((item) => item.name === currentType) ? currentType : '',
   );

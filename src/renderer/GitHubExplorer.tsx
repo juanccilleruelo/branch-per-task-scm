@@ -10,6 +10,7 @@ import type {
   GitHubTaskMetadataInput,
 } from '../shared/githubRepository';
 import { TASK_BLOCK_DEFINITIONS } from '../shared/taskContent';
+import { formatTaskNumber, stripTaskTitlePrefix } from '../shared/taskTitle';
 import {
   extractTaskCommentContent,
   type TaskCommentMarkerKind,
@@ -82,10 +83,14 @@ function IssueList({
   ).sort((left, right) => left.localeCompare(right));
   const normalizedQuery = query.trim().toLowerCase();
   const filteredIssues = issues.filter((issue) => {
+    const displayTitle = stripTaskTitlePrefix(issue.title);
+    const taskNumber = formatTaskNumber(issue.number);
     const matchesQuery =
       normalizedQuery.length === 0 ||
       [
+        taskNumber,
         `#${issue.number}`,
+        displayTitle,
         issue.title,
         issue.issueType?.name ?? '',
         issue.status?.name ?? '',
@@ -166,6 +171,7 @@ function IssueList({
         <div className="issue-list">
           {filteredIssues.map((issue) => {
             const selected = issue.number === selectedIssueNumber;
+            const displayTitle = stripTaskTitlePrefix(issue.title);
 
             return (
               <button
@@ -173,16 +179,18 @@ function IssueList({
                 className={`issue-row${selected ? ' is-selected' : ''}`}
                 type="button"
                 aria-pressed={selected}
-                title={issue.title}
+                title={displayTitle}
                 onClick={() => onSelectIssue(issue.number)}
               >
                 <span className="issue-row-top">
-                  <span className="issue-number">#{issue.number}</span>
+                  <span className="issue-number">
+                    {formatTaskNumber(issue.number)}
+                  </span>
                   <span className="issue-row-state">
                     {titleCase(issue.state)}
                   </span>
                 </span>
-                <span className="issue-row-title">{issue.title}</span>
+                <span className="issue-row-title">{displayTitle}</span>
                 <span className="issue-row-meta">
                   {issue.issueType?.name ?? 'No type'}
                   {' · '}

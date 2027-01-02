@@ -13,6 +13,7 @@ import {
   type TaskCommentMarkerKind,
 } from '../shared/taskContentMarkers';
 import { getMissingRequiredMetadata } from '../shared/taskMetadata';
+import { formatTaskNumber, stripTaskTitlePrefix } from '../shared/taskTitle';
 import { FlashMessage } from './FlashMessage';
 import { MarkdownPreview } from './MarkdownPreview';
 import { formatDate, titleCase } from './formatting';
@@ -86,8 +87,8 @@ export function TaskScreen({
     <article className="panel issue-detail-panel">
       <header className="issue-detail-header">
         <div className="issue-title-row">
-          <span className="issue-number">#{issue.number}</span>
-          <h2>{issue.title}</h2>
+          <span className="issue-number">{formatTaskNumber(issue.number)}</span>
+          <h2>{stripTaskTitlePrefix(issue.title)}</h2>
         </div>
         <div className="task-header-actions">
           <div className="issue-badges">

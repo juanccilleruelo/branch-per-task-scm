@@ -14,6 +14,7 @@ import type {
   GitHubTaskMetadataInput,
 } from '../../shared/githubRepository';
 import type { TaskContentKind } from '../../shared/taskContent';
+import { formatTaskTitle, stripTaskTitlePrefix } from '../../shared/taskTitle';
 import {
   TASK_EFFORT_FIELD_NAME,
   TASK_PRIORITY_FIELD_NAME,
@@ -85,6 +86,7 @@ export interface GitHubDataServiceOptions {
     | 'updateComment'
     | 'createIssue'
     | 'updateIssueMetadata'
+    | 'updateIssueTitle'
   >;
 }
 
@@ -129,7 +131,7 @@ function resolveTaskMetadataInput(
   >,
   mode: 'create' | 'edit',
 ): ResolvedTaskMetadata | { error: string } {
-  const title = input.title.trim();
+  const title = stripTaskTitlePrefix(input.title);
   if (title.length === 0) {
     return { error: 'A Task title is required.' };
   }
@@ -235,7 +237,15 @@ export class GitHubDataService implements GitHubRepositoryDataSource {
     name: string,
   ): Promise<GitHubDataResult<GitHubRepositoryOverview>> {
     try {
-      const overview = await this.options.gateway.loadRepository(owner, name);
+      const loadedOverview = await this.options.gateway.loadRepository(
+        owner,
+        name,
+      );
+      const overview = await this.normalizeTaskTitles(
+        owner,
+        name,
+        loadedOverview,
+      );
       this.writeCache('Could not cache the repository overview.', () => {
         this.options.cache.writeRepositoryOverview(owner, name, overview);
       });
@@ -402,9 +412,23 @@ export class GitHubDataService implements GitHubRepositoryDataSource {
         title: resolved.title,
         type: resolved.type,
       });
+      let titledIssue = createdIssue;
+      try {
+        titledIssue = await this.options.gateway.updateIssueTitle(
+          owner,
+          name,
+          createdIssue.number,
+          formatTaskTitle(createdIssue.number, createdIssue.title),
+        );
+      } catch (error) {
+        console.error(
+          `Could not apply the Task number prefix to issue #${createdIssue.number}.`,
+          error,
+        );
+      }
       const nextOverview: GitHubRepositoryOverview = {
         capabilities: overview.capabilities,
-        issues: upsertIssue(overview.issues, createdIssue),
+        issues: upsertIssue(overview.issues, titledIssue),
       };
 
       this.writeCache(
@@ -512,7 +536,7 @@ export class GitHubDataService implements GitHubRepositoryDataSource {
         issueNumber,
         {
           issueFieldValues: resolved.fieldValues,
-          title: resolved.title,
+          title: formatTaskTitle(issueNumber, resolved.title),
           type: resolved.type,
           ...(statusChanged ? { status: resolved.status.name } : {}),
           ...(duplicateIssueId !== null ? { duplicateIssueId } : {}),
@@ -547,6 +571,45 @@ export class GitHubDataService implements GitHubRepositoryDataSource {
     } catch (error) {
       return { status: 'error', error: errorMessage(error) };
     }
+  }
+
+  private async normalizeTaskTitles(
+    owner: string,
+    name: string,
+    overview: GitHubRepositoryOverview,
+  ): Promise<GitHubRepositoryOverview> {
+    let changed = false;
+    const issues = [...overview.issues];
+
+    for (let index = 0; index < issues.length; index += 1) {
+      const issue = issues[index];
+      const expectedTitle = formatTaskTitle(issue.number, issue.title);
+      if (expectedTitle === issue.title) {
+        continue;
+      }
+
+      try {
+        issues[index] = await this.options.gateway.updateIssueTitle(
+          owner,
+          name,
+          issue.number,
+          expectedTitle,
+        );
+        changed = true;
+      } catch (error) {
+        console.error(
+          `Could not apply the Task number prefix to issue #${issue.number}.`,
+          error,
+        );
+      }
+    }
+
+    return changed
+      ? {
+          capabilities: overview.capabilities,
+          issues: sortIssuesByUpdatedAt(issues),
+        }
+      : overview;
   }
 
   private writeCache(context: string, operation: () => void): void {
